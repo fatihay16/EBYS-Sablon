@@ -44,6 +44,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return {tag:el.tagName,id:el.id,cls:typeof el.className==='string'?el.className.slice(0,100):'',
           ownKeys:own.slice(0,100),proto:protoNames(el),interesting,ngContext:ctxInfo,ngComponent};
       };
+      const describeNamespace = obj => {
+        if (!obj) return null;
+        return names(obj).map(k => {
+          const v = safe(() => obj[k]);
+          return {
+            name:k,
+            type:typeof v,
+            summary:summarize(v),
+            prototype:typeof v === 'function' ? protoNames(v.prototype) : protoNames(v),
+            members:(typeof v === 'object' || typeof v === 'function') && v !== null ? names(v).slice(0,70) : []
+          };
+        }).slice(0,100);
+      };
+      const rich = safe(() => window.DevExpress && window.DevExpress.RichEdit);
+      const resources = safe(() => performance.getEntriesByType('resource')
+        .map(x=>x.name).filter(x=>/rich.?edit|devexpress|dxre|editor/i.test(x)).slice(-60));
       const result = {
         href: location.href,
         globals: {
@@ -52,6 +68,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ASPxClientControl: summarize(window.ASPxClientControl),
           customEditor: summarize(customElements.get('editor-giden-evrak-v2'))
         },
+        richEditNamespace: describeNamespace(rich),
+        richEditStaticMembers: safe(() => rich && rich.RichEdit ? names(rich.RichEdit) : []),
+        resources,
         scripts: [...document.scripts].map(s=>s.src).filter(Boolean).filter(s=>/rich|edit|dxre|devexpress/i.test(s)).slice(0,40),
         nodes: [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')].slice(0,12).map(inspectNode),
         customElementNames: (() => { const ctor = customElements.get('editor-giden-evrak-v2'); return ctor ? [{name:'editor-giden-evrak-v2',proto:protoNames(ctor.prototype),keys:names(ctor.prototype)}] : []; })()
