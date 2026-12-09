@@ -495,7 +495,7 @@
     return { ok: false, log: [...log, 'Metin görünür belgeye yansımadı; gizli iframe içeriği başarı kabul edilmedi.'] };
   }
   async function fillMetin(auto, retry) {
-    const html = buildHtml(), plain = html.replace(/<br>/g, '\\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+    const html = buildHtml(), plain = html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
     if (auto) await sleep(900); // ek ve şablon güncellemesi tamamlandıktan sonra hedefi ara
     const pageEditorInfo = await inspectPageEditor();
     dbg('GÖRÜNÜR RICHEDIT METİN GİRİŞİ ' + (retry ? '(yeniden deneme) ' : '') +
@@ -528,6 +528,17 @@
       dbg('ÖZEL BİLEŞEN=' + JSON.stringify(pageEditorInfo.customElementNames || []));
     } else if (pageEditorInfo && pageEditorInfo.error) dbg('EDITÖR İNCELEME HATASI=' + pageEditorInfo.error);
     saveDefaults();
+    // DevExpress'in kendi belge modelinde [ ] aralığını bulup doğrudan değiştir.
+    const direct = await insertViaMainRichEdit(plain);
+    if (direct && direct.inserted && direct.documentVerified) {
+      dbg('DEVEXPRESS DOĞRUDAN EKLEME=' + direct.method +
+        ' | yer tutucu konumu=' + direct.index + ' | belge metninde doğrulandı=true');
+      dbg('SONUÇ=YAZILDI');
+      return;
+    }
+    dbg('DEVEXPRESS DOĞRUDAN EKLEME BAŞARISIZ=' + (direct && direct.message || 'sonuç alınamadı') +
+      ' | aday=' + (direct && direct.candidates || 0) +
+      (direct && direct.attempts ? '\n' + direct.attempts.join('\n') : ''));
     const res = await insertVisibleRichEdit(plain, html);
     dbg(res.log.join('\\n') + '\\nSONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
     if (!res.ok) {
