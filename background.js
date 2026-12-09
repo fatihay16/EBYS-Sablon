@@ -257,7 +257,74 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
             const match = /\[\s*\]/.exec(found.value);
             if (!match) {
-              const compact = found.value.replace(/\s+/g, ' ').trim();
+              // EBYS şablonundaki gövde DOCVARIABLE alanı, everyone iznine sahip.
+              // Alan kodunu koruyup yalnızca görünen sonuç metnini değiştir.
+              const core = safe(() => ed.document && ed.document._core);
+              const model = safe(() => core && core.modelManager && core.modelManager.model);
+              const mainSub = safe(() => model && model.mainSubDocument);
+              const fields = safe(() => mainSub && mainSub.fields) || [];
+              const bodyField = fields.find(f =>
+                safe(() => f.codeStartPosition.value) === 577 &&
+                safe(() => f.resultStartPosition.value) === 597 &&
+                safe(() => f.fieldEndPosition.value) === 622
+              );
+              const permissions = safe(() => mainSub && mainSub.rangePermissions) || [];
+              const bodyPermission = permissions.find(p => {
+                const iv = safe(() => p._interval) || p;
+                return safe(() => iv._start.value) === 576 &&
+                       safe(() => iv._end.value) === 624 &&
+                       safe(() => p.group) === 'everyone';
+              });
+              const Interval = safe(() =>
+                (window.DevExpress && window.DevExpress.RichEdit && window.DevExpress.RichEdit.Interval) ||
+                (window.ASPx && window.ASPx.Interval)
+              );
+              if (bodyField && bodyPermission && typeof Interval === 'function' &&
+                  typeof found.sub.deleteText === 'function' &&
+                  typeof found.sub.insertText === 'function' && cleanPlain.trim()) {
+                const resultStart = bodyField.resultStartPosition.value;
+                const resultEnd = bodyField.fieldEndPosition.value;
+                const resultRange = new Interval(resultStart, resultEnd - resultStart);
+                let updateStarted = false;
+                try {
+                  if (typeof ed.beginUpdate === 'function') { ed.beginUpdate(); updateStarted = true; }
+                  found.sub.deleteText(resultRange);
+                  found.sub.insertText(resultStart, cleanPlain);
+                  if (updateStarted && typeof ed.endUpdate === 'function') { ed.endUpdate(); updateStarted = false; }
+                  await new Promise(resolve => setTimeout(resolve, 400));
+                  let afterBody = '';
+                  for (const getter of ['getText', 'GetText']) {
+                    try {
+                      const v = typeof found.sub[getter] === 'function' ? found.sub[getter]() : '';
+                      if (typeof v === 'string' && v.length > afterBody.length) afterBody = v;
+                    } catch (_) {}
+                  }
+                  const prefix = cleanPlain.trim().slice(0, Math.min(32, cleanPlain.trim().length));
+                  if (prefix && afterBody.includes(prefix)) {
+                    return {
+                      frameUrl: location.href, editorNodeCount: editorEls.length,
+                      inserted: true, method: 'DOCVARIABLE metin sonuç aralığı değiştirildi',
+                      index: resultStart, permission: '576-624 / everyone',
+                      documentVerified: true,
+                      message: 'Metin korumalı belgenin izinli gövde alanına yazıldı ve doğrulandı.',
+                      attempts
+                    };
+                  }
+                  attempts.push('Gövde alanına yazma denendi ancak belge metninde doğrulanamadı.');
+                } catch (bodyErr) {
+                  attempts.push('Gövde alanı yazma hatası: ' + String(bodyErr && bodyErr.message || bodyErr));
+                } finally {
+                  if (updateStarted && typeof ed.endUpdate === 'function') {
+                    try { ed.endUpdate(); } catch (_) {}
+                  }
+                }
+              } else {
+                attempts.push('Gövde hedefi doğrulanamadı: field=' + !!bodyField +
+                  ', permission=' + !!bodyPermission + ', interval=' + (typeof Interval) +
+                  ', delete=' + (typeof safe(() => found.sub.deleteText)) +
+                  ', insert=' + (typeof safe(() => found.sub.insertText)));
+              }
+              const compact = found.value.replace(/\\s+/g, ' ').trim();
               const bracketHints = [...found.value.matchAll(/[\[\]［］【】]/g)]
                 .slice(0, 12)
                 .map(m => ({ at: m.index, char: m[0], around: found.value.slice(Math.max(0, m.index - 35), Math.min(found.value.length, m.index + 55)).replace(/\s+/g, ' ') }));
