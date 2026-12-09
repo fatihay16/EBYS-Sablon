@@ -167,14 +167,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       // EBYS bundle'larından RichEdit'in gerçek başlatma ve instance erişim kodunu bul.
       const bundleFindings = [];
-      const bundleUrls = appScripts.filter(u => /^(https?:)?\\/\\//.test(u) && new URL(u, location.href).origin === location.origin).slice(-100);
+      const bundleUrls = appScripts.filter(u => {
+        try { return new URL(u, location.href).origin === location.origin; } catch (_) { return false; }
+      }).slice(-100);
       await Promise.all(bundleUrls.map(async url => {
         try {
           const response = await fetch(url, { credentials: 'same-origin' });
           if (!response.ok) return;
           const source = await response.text();
           if (!/RichEdit|dxreControl|dxreInputTarget|create\w*Rich|rich.?edit/i.test(source)) return;
-          const patterns = [/new [\\w$.]*RichEdit[\\w$.]*/g, /[\\w$.]*RichEdit[\\w$.]*\\s*\\(/g,
+          const patterns = [/new [\w$.]*RichEdit[\w$.]*/g, /[\w$.]*RichEdit[\w$.]*\s*\(/g,
             /dxreControl/g, /dxreInputTarget/g, /insertText/g, /create\w*Rich\w*/gi];
           for (const re of patterns) {
             let m, count = 0;
