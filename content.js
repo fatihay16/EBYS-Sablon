@@ -410,31 +410,102 @@
     return o.join('\n');
   }
   const frameLine = r => 'FRAME ' + (r.top ? 'TOP' : 'iç') + ' ' + r.fid + ' ' + r.url + ' ' + r.vw + 'x' + r.vh + ' editables=[' + r.editables.join(',') + '] len=' + r.len + ' ph=' + r.ph + ' hazır=' + r.ready + ' metinVar=' + r.hasText + ' imleç=' + r.cursor + (r.phChain ? ' yerTutucu=' + r.phChain : '');
-  async function fillMetin(auto, retry) {
-    const html = buildHtml(), plain = html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
-    let frames = await probeAll(), best = pickFrame(frames);
-    if (auto && !retry) {           // şablon yüklenip durulana kadar bekle
-      const t0 = Date.now(); let last = '', stable = 0;
-      while (Date.now() - t0 < 12000) {
-        frames = await probeAll(); best = pickFrame(frames);
-        const sig = best ? best.fid + ':' + best.len : '';
-        if (best && best.ready && sig === last) { if (++stable >= 2) break; } else stable = 0;
-        last = sig; await sleep(300);
+  // DevExpress RichEdit: önce görünür sayfadaki [ ] yer tutucusuna tıkla,
+  // ardından RichEdit'in gizli klavye hedefinden yapıştırma olayı gönder.
+  function visibleRichPlaceholder() {
+    const pages = [...document.querySelectorAll('.dxrePages')].filter(visible);
+    for (const page of pages) {
+      const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        if (!/\[\s*\]/.test(n.nodeValue || '')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+        if (rects.length) return { page, node: n, rect: rects[0], via: 'metin düğümü' };
+      }
+      const els = [page, ...page.querySelectorAll('*')];
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        for (const pseudo of ['::before', '::after']) {
+          let c = '';
+          try { c = getComputedStyle(el, pseudo).content || ''; } catch (_) {}
+          if (c && c !== 'none' && c !== 'normal' && /\[\s*\]/.test(c))
+            return { page, node: el, rect: r, via: pseudo };
+        }
       }
     }
+    return null;
+  }
+  function realPointerClick(target, rect) {
+    const x = Math.round(rect.left + rect.width / 2);
+    const y = Math.round(rect.top + rect.height / 2);
+    const hit = document.elementFromPoint(x, y) || target;
+    const common = { bubbles: true, cancelable: true, composed: true, view: window,
+      clientX: x, clientY: y, screenX: x, screenY: y, button: 0 };
+    try {
+      hit.dispatchEvent(new PointerEvent('pointerdown', { ...common, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      hit.dispatchEvent(new MouseEvent('mousedown', { ...common, buttons: 1, detail: 1 }));
+      hit.dispatchEvent(new PointerEvent('pointerup', { ...common, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      hit.dispatchEvent(new MouseEvent('mouseup', { ...common, buttons: 0, detail: 1 }));
+      hit.dispatchEvent(new MouseEvent('click', { ...common, buttons: 0, detail: 1 }));
+    } catch (_) {}
+    return { x, y, hit: hit.tagName + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ')[0] : '') };
+  }
+  async function insertVisibleRichEdit(plain, html) {
+    const log = [];
+    const target = visibleRichPlaceholder();
+    if (!target) return { ok: false, log: ['Görünür .dxrePages içinde [ ] yer tutucusu DOM metni olarak bulunamadı; yanlış alana yazılmaması için işlem durduruldu.'] };
+    const click = realPointerClick(target.node, target.rect);
+    log.push('[ ] tıklandı (' + target.via + ') koordinat=' + click.x + ',' + click.y + ' hedef=' + click.hit);
+    await sleep(250);
+    const frame = document.querySelector('iframe.dxreInputTarget');
+    if (!frame || !frame.contentDocument || !frame.contentWindow) {
+      return { ok: false, log: [...log, 'DevExpress klavye hedefi iframe bulunamadı veya erişilemiyor.'] };
+    }
+    const doc = frame.contentDocument, body = doc.body;
+    try { frame.contentWindow.focus(); body.focus(); } catch (_) {}
+    const dt = new DataTransfer();
+    dt.setData('text/plain', plain);
+    dt.setData('text/html', html);
+    let pasteAccepted = false;
+    try {
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      body.dispatchEvent(ev);
+      pasteAccepted = ev.defaultPrevented;
+      log.push('RichEdit klavye hedefinde paste olayı gönderildi; uygulama yakaladı=' + pasteAccepted);
+    } catch (e) { log.push('Paste olayı hatası=' + e.message); }
+    await sleep(700);
+    const hasVisibleText = () => {
+      const p = [...document.querySelectorAll('.dxrePages')];
+      return p.some(el => /İlgi sayılı dilekçe ile/.test(el.innerText || el.textContent || ''));
+    };
+    if (hasVisibleText()) return { ok: true, log: [...log, 'Metin görünür RichEdit sayfasında doğrulandı.'] };
+    // DevExpress bazı sürümlerde paste olayını yalnızca klavye hedefi odaktayken işler.
+    try {
+      frame.contentWindow.focus();
+      doc.execCommand('insertText', false, plain);
+      log.push('Klavye hedefinde insertText komutu denendi.');
+    } catch (e) { log.push('insertText hatası=' + e.message); }
+    for (let i = 0; i < 8; i++) {
+      await sleep(250);
+      if (hasVisibleText()) return { ok: true, log: [...log, 'Metin görünür RichEdit sayfasında doğrulandı.'] };
+    }
+    return { ok: false, log: [...log, 'Metin görünür belgeye yansımadı; gizli iframe içeriği başarı kabul edilmedi.'] };
+  }
+  async function fillMetin(auto, retry) {
+    const html = buildHtml(), plain = html.replace(/<br>/g, '\\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+    if (auto) await sleep(900); // ek ve şablon güncellemesi tamamlandıktan sonra hedefi ara
     const pageEditorInfo = await inspectPageEditor();
-    dbg('SAYFA DÜNYASI DEVEXPRESS=' + (pageEditorInfo ? JSON.stringify(pageEditorInfo) : 'erişilemedi / nesne bulunamadı'));
-    dbg('METİN ' + (retry ? '(2. deneme) ' : '') + 'otomatik=' + !!auto + '\n' + frames.map(frameLine).join('\n'));
+    dbg('GÖRÜNÜR RICHEDIT METİN GİRİŞİ ' + (retry ? '(yeniden deneme) ' : '') +
+      (pageEditorInfo ? ' | DevExpress sayfa bilgisi alındı' : ' | sayfa bilgisi alınamadı'));
     saveDefaults();
-    let res = null;
-    if (!best) { dbg('METİN: hiçbir çerçevede yer tutucu / dolu şablon bulunamadı (boş-gizli çerçevelere yazılmadı)\n' + topDiag()); }
-    else if (best.fid === FID) res = await insertLocal({ html, plain, auto });
-    else res = (await rpc({ t: 'insert', fid: best.fid, html, plain, auto }, 8000, b => b.length))[0] || null;
-    if (res) dbg('METİN ' + res.log.join('\n') + '\nSONUÇ=' + (res.how || 'EKLENEMEDİ') + ' (çerçeve ' + res.fid + ')');
-    if (!res || !res.how) { try { await navigator.clipboard.writeText(plain); dbg('Metin panoya kopyalandı: editörde yer tutucuya tıklayıp Ctrl+V yapın'); } catch (e) { dbg('Pano da yazılamadı'); } return; }
-    if (auto && !retry) {
-      await sleep(1800);            // şablon sonradan yenilenip metni silmiş mi?
-      if (!(await probeAll()).some(r => r.hasText)) { dbg('METİN: ekleme sonrası editör sıfırlandı, yeniden deneniyor'); await fillMetin(true, true); }
+    const res = await insertVisibleRichEdit(plain, html);
+    dbg(res.log.join('\\n') + '\\nSONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
+    if (!res.ok) {
+      try { await navigator.clipboard.writeText(plain); dbg('Metin panoya kopyalandı; [ ] alanına tıklayıp Ctrl+V ile elle eklenebilir.'); }
+      catch (_) { dbg('Metin panoya da kopyalanamadı.'); }
     }
   }
   const clk = el => {
