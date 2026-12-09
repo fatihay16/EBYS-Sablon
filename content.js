@@ -173,8 +173,17 @@
       for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage(m, '*'); } catch (_) {} }
       try {
         if (m.t === 'probe') window.top.postMessage({ ebysx: 2, id: m.id, r: probeLocal() }, '*');
-        else if (m.t === 'insert' && m.fid === FID) window.top.postMessage({ ebysx: 2, id: m.id, r: await insertLocal(m) }, '*');
-      } catch (_) {}
+        else if (m.t === 'insert' && m.fid === FID) {
+          try {
+            const result = await insertLocal(m);
+            window.top.postMessage({ ebysx: 2, id: m.id, r: result }, '*');
+          } catch (err) {
+            window.top.postMessage({ ebysx: 2, id: m.id, r: { fid: FID, how: null, log: ['ÇERÇEVE HATASI: ' + (err && err.message ? err.message : String(err))] } }, '*');
+          }
+        }
+      } catch (err) {
+        try { window.top.postMessage({ ebysx: 2, id: m.id, r: { fid: FID, how: null, log: ['MESAJ HATASI: ' + (err && err.message ? err.message : String(err))] } }, '*'); } catch (_) {}
+      }
     }
   });
   if (!IS_TOP) return;
