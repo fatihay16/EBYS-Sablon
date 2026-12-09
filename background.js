@@ -277,7 +277,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   const codeText = codeInterval
                     ? safe(() => found.sub.getText(codeInterval)) || ''
                     : '';
-                  if (/DOCVARIABLE\\s+["']?metin["']?/i.test(codeText)) return field;
+                  if (/DOCVARIABLE\s+["']?metin["']?/i.test(codeText)) return field;
                 }
                 return null;
               })();
