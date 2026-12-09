@@ -219,6 +219,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
       }
 
+      try { for (const e of (window.__ebysxRichEdits || [])) if (!richObjects.includes(e)) richObjects.push(e); } catch (_) {}
+
       if (action === 'insert') {
         const expected = 'İlgi sayılı dilekçe ile';
         const attempts = [];
