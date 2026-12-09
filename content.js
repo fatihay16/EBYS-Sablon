@@ -133,13 +133,13 @@
     const wrapFound = ed ? (findWrapper(rt, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(rt)) : null;
     const wrap = wrapFound || (hold && rt.contains(hold) ? hold : rt);
     const hasTxt = () => /İlgi sayılı dilekçe ile/.test(rt.textContent);
+    const sl = () => getSelection();
     // EBYS'nin dxreControl alanı görünür sayfayı canvas olarak, klavye hedefini 0x0 iframe olarak tutabilir.
     // Bu durumda DOM'a HTML basmak yerine DevExpress RichEdit komutunu kullan.
     if (ed && ed.root.tagName === 'BODY' && sl().rangeCount && rt.contains(sl().anchorNode)) {
       const via = insertViaRichEdit(plain);
       if (via) return { fid: FID, how: via, log: ['DevExpress RichEdit komutu çağrıldı; gizli klavye iframe hedefi kullanıldı'] };
     }
-    const sl = () => getSelection();
     const selectNode = node => { const r = document.createRange(); r.selectNodeContents(node); if (node === rt && rt.textContent.trim()) r.collapse(false); sl().removeAllRanges(); sl().addRange(r); };
     log.push('KÖK=' + chainOf(rt, null).slice(0, 80) + ' | YER TUTUCU=' + (tn ? chainOf(tn.parentElement, rt) : 'yok') + ' | BÖLGE=' + chainOf(wrap, rt));
     if (ed) (rt.tagName === 'BODY' ? window : rt).focus();
