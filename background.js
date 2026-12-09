@@ -1,5 +1,5 @@
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!message || message.type !== 'EBYSX_INSPECT_EDITOR') return;
+  if (!message || !['EBYSX_INSPECT_EDITOR','EBYSX_INSERT_RICHEDIT'].includes(message.type)) return;
   if (!sender.tab || sender.tab.id == null) {
     sendResponse({ ok: false, error: 'Sekme bilgisi alınamadı' });
     return;
@@ -7,7 +7,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   chrome.scripting.executeScript({
     target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] },
     world: 'MAIN',
-    func: () => {
+    func: (action, plain) => {
       const safe = fn => { try { return fn(); } catch (e) { return '[hata: ' + String(e).slice(0,120) + ']'; } };
       const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0,100));
       const protoNames = obj => safe(() => {
@@ -79,6 +79,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         .map(x=>x.name).filter(x=>/\.js(?:[?#]|$)/i.test(x)).slice(-160);
       // Angular bileşen bağlamlarından DevExpress RichEdit kontrolünü salt-okunur keşfet.
       const richCandidates = [];
+      const richObjects = [];
       const seenObjects = new WeakSet();
       const queue = [];
       for (const el of [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')].slice(0,20)) {
@@ -87,14 +88,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           queue.push({ value: safe(() => el[key]), path: el.tagName + '.' + key, depth: 0 });
         }
       }
-      while (queue.length && seenObjects.size < 1800) {
+      while (queue.length && seenObjects.size < 8000) {
         const item = queue.shift(), value = item.value;
-        if (!value || (typeof value !== 'object' && typeof value !== 'function') || seenObjects.has(value) || item.depth > 5) continue;
+        if (!value || (typeof value !== 'object' && typeof value !== 'function') || seenObjects.has(value) || item.depth > 9) continue;
         seenObjects.add(value);
         const cmds = safe(() => value.commands);
         const insert = safe(() => cmds && cmds.insertText);
         const insertHtml = safe(() => cmds && cmds.insertHtml);
         if (insert && typeof insert.execute === 'function' || insertHtml && typeof insertHtml.execute === 'function') {
+          richObjects.push(value);
           richCandidates.push({
             path: item.path, constructor: safe(() => value.constructor && value.constructor.name),
             name: safe(() => value.name || value.namePrefix || (value.GetName && value.GetName())),
@@ -108,12 +110,60 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
         }
         if (item.depth === 5) continue;
-        const keys = names(value).filter(k => /^(?:0|[1-9]\\d*)$/.test(k) || /editor|rich|dxre|control|instance|component|view|document|command|service|selection|model|widget|_.*|.*Editor.*/i.test(k)).slice(0,100);
+        const keys = names(value).filter(k => /^(?:0|[1-9]\d*)$/.test(k) || /editor|rich|dxre|control|instance|component|view|document|command|service|selection|model|widget|_.*|.*Editor.*/i.test(k)).slice(0,100);
         for (const key of keys) {
           const child = safe(() => value[key]);
           if (child && (typeof child === 'object' || typeof child === 'function'))
             queue.push({ value: child, path: item.path + '.' + key, depth: item.depth + 1 });
         }
+      }
+      if (action === 'insert') {
+        const expected = 'İlgi sayılı dilekçe ile';
+        const attempts = [];
+        for (const ed of richObjects) {
+          try {
+            const doc = ed.document;
+            const subs = [doc && doc.mainSubDocument, doc && doc.activeSubDocument, doc].filter(Boolean);
+            let found = null;
+            for (const sub of subs) {
+              for (const getter of ['getText', 'GetText']) {
+                if (typeof sub[getter] !== 'function') continue;
+                try {
+                  const value = sub[getter]();
+                  if (typeof value === 'string') { found = { sub, value }; break; }
+                } catch (_) {}
+              }
+              if (found) break;
+            }
+            if (!found) { attempts.push('Belge metni okunamadı: ' + (ed.constructor && ed.constructor.name)); continue; }
+            const match = /\[\s*\]/.exec(found.value);
+            if (!match) { attempts.push('Belgede [ ] yer tutucusu bulunamadı; metin uzunluğu=' + found.value.length); continue; }
+            const selection = ed.selection;
+            if (!selection || typeof selection.setSelection !== 'function') {
+              attempts.push('Seçim API bulunamadı'); continue;
+            }
+            const Interval = (window.DevExpress && window.DevExpress.RichEdit && window.DevExpress.RichEdit.Interval) || window.ASPx && window.ASPx.Interval;
+            const range = Interval ? new Interval(match.index, match[0].length) : { start: match.index, length: match[0].length };
+            selection.setSelection(range);
+            const cmd = ed.commands && ed.commands.insertText;
+            if (!cmd || typeof cmd.execute !== 'function') { attempts.push('insertText komutu bulunamadı'); continue; }
+            const executed = cmd.execute(plain);
+            await Promise.resolve();
+            const checkSubs = [doc && doc.mainSubDocument, doc && doc.activeSubDocument, doc].filter(Boolean);
+            let after = '';
+            for (const sub of checkSubs) {
+              for (const getter of ['getText', 'GetText']) {
+                try { if (typeof sub[getter] === 'function') { const v = sub[getter](); if (typeof v === 'string' && v.length > after.length) after = v; } } catch (_) {}
+              }
+            }
+            const ok = after.includes(expected) || (typeof executed === 'boolean' && executed);
+            return { inserted: ok, method: 'DevExpress selection.setSelection + commands.insertText', executed,
+              index: match.index, placeholder: match[0], documentVerified: after.includes(expected),
+              message: ok ? 'Metin DevExpress belge API komutuyla eklendi.' : 'Komut çağrıldı ancak belge metninde doğrulanamadı.',
+              attempts };
+          } catch (e) { attempts.push('Aday hata: ' + String(e).slice(0,160)); }
+        }
+        return { inserted: false, message: 'DevExpress RichEdit nesnesi veya [ ] aralığı bulunamadı.', candidates: richCandidates.length, attempts };
       }
       const result = {
         href: location.href,
@@ -137,6 +187,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       };
       return result;
     }
+    args: [message.type === 'EBYSX_INSERT_RICHEDIT' ? 'insert' : 'inspect', message.plain || '']
   }).then(results => sendResponse({ ok: true, result: results && results[0] ? results[0].result : null }))
     .catch(error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) }));
   return true;
