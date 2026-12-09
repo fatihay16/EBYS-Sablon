@@ -342,7 +342,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return { class: safe(() => value.constructor && value.constructor.name), keys: own, methods };
               };
               const selection = safe(() => ed.selection);
-              const core = safe(() => doc && doc._core);
+              const diagnosticCore = safe(() => doc && doc._core);
               const snapshot = (value, depth = 0, seen = new WeakSet()) => {
                 if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
                 if (typeof value === 'function') return '[function ' + (value.name || 'anonim') + ']';
@@ -360,17 +360,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
                 return out;
               };
-              const ip = safe(() => core && core.inputPosition);
-              const coreSel = safe(() => core && core.selection);
-              const modelManager = safe(() => core && core.modelManager);
-              const model = safe(() => modelManager && modelManager.model);
+              const ip = safe(() => diagnosticCore && diagnosticCore.inputPosition);
+              const coreSel = safe(() => diagnosticCore && diagnosticCore.selection);
+              const modelManager = safe(() => diagnosticCore && diagnosticCore.modelManager);
+              const diagnosticModel = safe(() => modelManager && modelManager.model);
+              const native = safe(() => ed._native);
               const nativeCore = safe(() => native && native.core);
               const processor = safe(() => doc && doc._processor);
-              const native = safe(() => ed._native);
-              const mainSub = safe(() => model && model.mainSubDocument);
-              const paraList = safe(() => mainSub && mainSub.paragraphs) || [];
-              const rangeList = safe(() => mainSub && mainSub.rangePermissions) || [];
-              const availableList = safe(() => mainSub && mainSub.availableRangePermissions) || [];
+              const diagnosticMainSub = safe(() => diagnosticModel && diagnosticModel.mainSubDocument);
+              const paraList = safe(() => diagnosticMainSub && diagnosticMainSub.paragraphs) || [];
+              const rangeList = safe(() => diagnosticMainSub && diagnosticMainSub.rangePermissions) || [];
+              const availableList = safe(() => diagnosticMainSub && diagnosticMainSub.availableRangePermissions) || [];
               const intervalValue = v => {
                 if (v == null) return null;
                 if (typeof v === 'number') return v;
@@ -396,15 +396,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               });
               const docInfo = {
                 length: found.value.length,
-                protection: snapshot(safe(() => model && model.documentProtectionProperties), 3),
+                protection: snapshot(safe(() => diagnosticModel && diagnosticModel.documentProtectionProperties), 3),
                 mainSubDocument: {
-                  id: safe(() => mainSub && mainSub.id),
-                  info: snapshot(safe(() => mainSub && mainSub.info), 2),
+                  id: safe(() => diagnosticMainSub && diagnosticMainSub.id),
+                  info: snapshot(safe(() => diagnosticMainSub && diagnosticMainSub.info), 2),
                   rangePermissions: permissionDetails(rangeList),
                   availableRangePermissions: permissionDetails(availableList),
                   paragraphCount: paraList.length,
                   paragraphs: paragraphDetails.slice(-24),
-                  fields: (safe(() => mainSub.fields) || []).slice(0, 30).map((x, i) => ({
+                  fields: (safe(() => diagnosticMainSub.fields) || []).slice(0, 30).map((x, i) => ({
                     i, start: safe(() => x.getAbsolutePosition && x.getAbsolutePosition()),
                     keys: names(x).slice(0, 18),
                     value: snapshot(x, 2)
