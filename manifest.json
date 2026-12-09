@@ -3,12 +3,28 @@
   "name": "EBYS İfraz Doldurucu",
   "version": "1.5",
   "description": "EBYS evrak yazma ekranında Konu ve metni otomatik doldurur.",
-  "content_scripts": [{
-    "matches": ["<all_urls>"],
-    "js": ["content.js"],
-    "run_at": "document_idle",
-    "all_frames": true,
-    "match_about_blank": true,
-    "match_origin_as_fallback": true
-  }]
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "page_bridge.js"
+      ],
+      "matches": [
+        "https://ebysweb.belediye.gov.tr/*"
+      ]
+    }
+  ]
 }
