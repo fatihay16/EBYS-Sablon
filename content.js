@@ -511,6 +511,18 @@
         x.tag + (x.id ? '#' + x.id : '') + '.' + (x.cls || '') +
         ' ANGULAR=' + (Array.isArray(x.ngContext) ? 'slot:' + x.ngContext.length + ' [' + x.ngContext.slots.slice(0, 18).map(s => s.split(':')[0] + ':' + s.slice(s.indexOf(':') + 1, s.indexOf(' keys=') > -1 ? s.indexOf(' keys=') : undefined)).join(' | ') + ']' : String(x.ngContext).slice(0, 80))
       ).join('\\n'));
+      dbg('DEVEXPRESS=' + JSON.stringify(pageEditorInfo.globals || {}));
+      dbg('RICHEDIT API=' + JSON.stringify({
+        namespace: (pageEditorInfo.richEditNamespace || []).map(x => ({
+          name: x.name, type: x.type, summary: x.summary,
+          members: (x.members || []).slice(0, 50), prototype: x.prototype
+        })),
+        static: pageEditorInfo.richEditStatic || [],
+        staticMembers: pageEditorInfo.richEditStaticMembers || []
+      }));
+      dbg('EDITÖR JS DOSYALARI=' + (pageEditorInfo.appScripts || []).slice(-35).join('\\n'));
+      dbg('RICHEDIT KAYNAKLARI=' + (pageEditorInfo.resources || []).slice(-35).join('\\n'));
+      dbg('ÖZEL BİLEŞEN=' + JSON.stringify(pageEditorInfo.customElementNames || []));
     } else if (pageEditorInfo && pageEditorInfo.error) dbg('EDITÖR İNCELEME HATASI=' + pageEditorInfo.error);
     saveDefaults();
     const res = await insertVisibleRichEdit(plain, html);
