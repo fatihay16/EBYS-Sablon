@@ -517,8 +517,11 @@
           name: x.name, type: x.type, summary: x.summary,
           members: (x.members || []).slice(0, 50), prototype: x.prototype
         })),
+        richEditPrototype: pageEditorInfo.richEditPrototype || [],
         static: pageEditorInfo.richEditStatic || [],
-        staticMembers: pageEditorInfo.richEditStaticMembers || []
+        staticMembers: pageEditorInfo.richEditStaticMembers || [],
+        appScripts: pageEditorInfo.appScripts || [],
+        scriptTags: pageEditorInfo.scripts || []
       }));
       dbg('EDITÖR JS DOSYALARI=' + (pageEditorInfo.appScripts || []).slice(-35).join('\\n'));
       dbg('RICHEDIT KAYNAKLARI=' + (pageEditorInfo.resources || []).slice(-35).join('\\n'));
