@@ -26,10 +26,21 @@
     return null;
   }
   function getEd() {
-    const all = editableRoots().map(el => ({ root: el, len: el.textContent.trim().length }));
+    const all = editableRoots().map(el => ({
+      root: el,
+      len: el.textContent.trim().length,
+      bracket: !!findBracket(el),
+      visible: (() => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()
+    }));
     const good = all.filter(x => x.len > 0), pref = good.filter(x => MARK_RE.test(x.root.textContent));
-    const pool = pref.length ? pref : good.length ? good : all;
-    pool.sort((x, y) => y.len - x.len);
+    // Metin henüz boşsa [ ] yer tutucusunu taşıyan editör, hedef editördür.
+    const markedEmpty = all.filter(x => x.bracket && x.visible);
+    const pool = pref.length ? pref : good.length ? good : markedEmpty.length ? markedEmpty : all;
+    pool.sort((x, y) =>
+      (Number(y.bracket) - Number(x.bracket)) ||
+      (Number(y.visible) - Number(x.visible)) ||
+      (y.len - x.len)
+    );
     return { best: pool[0] || null, all };
   }
   function findWrapper(rt, re) {
@@ -43,7 +54,16 @@
     return null;
   }
   function findBracket(rt) {
-    return [...rt.querySelectorAll('*')].find(el => { const c = getComputedStyle(el, '::before').content; return c && c !== 'none' && c !== 'normal' && c.includes('['); }) || null;
+    if (!rt) return null;
+    // EBYS şablonundaki [ ] yer tutucu bazen editörün kendisinin ::before içeriğidir.
+    // Bu nedenle yalnızca alt öğeleri değil, contenteditable kökünü de kontrol et.
+    const nodes = [rt, ...rt.querySelectorAll('*')];
+    return nodes.find(el => {
+      try {
+        const c = getComputedStyle(el, '::before').content;
+        return c && c !== 'none' && c !== 'normal' && c.includes('[');
+      } catch (_) { return false; }
+    }) || null;
   }
   const chainOf = (n, rt) => { const o = []; for (let a = n; a && o.length < 8; a = a.parentElement) { const ce = a.getAttribute && a.getAttribute('contenteditable'); o.push(a.tagName + (a.className && typeof a.className === 'string' ? '.' + a.className.split(' ')[0].slice(0, 18) : '') + (ce !== null ? '[ce=' + ce + ']' : '') + (a.isContentEditable ? '*' : '')); if (a === rt) break; } return o.join(' < '); };
   function clickAt(el) {
@@ -61,7 +81,7 @@
   });
   function probeLocal() {
     const { best, all } = getEd(), tn = findTextNode(PH_RE), sl = getSelection();
-    const ready = !!(tn || (best && best.len > 0 && (findWrapper(best.root, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(best.root))));
+    const ready = !!(tn || (best && (findWrapper(best.root, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(best.root))));
     return { fid: FID, top: IS_TOP, url: location.href.slice(0, 70), vw: innerWidth, vh: innerHeight,
       editables: all.map(x => x.root.tagName + '.' + String(x.root.className).slice(0, 16) + ':' + x.len),
       len: best ? best.len : -1, ph: !!tn, phChain: tn ? chainOf(tn.parentElement, null) : '', ready,
@@ -311,8 +331,9 @@
   }
   async function probeAll() { const rs = await rpc({ t: 'probe' }, 700); rs.push(probeLocal()); return rs; }
   const scoreOf = r => (r.ph ? 100 : 0) + (r.ready ? 50 : 0) + (r.cursor ? 20 : 0) + (r.len > 0 ? 10 : 0) + (r.editables.length ? 1 : 0);
-  // boş/gizli yardımcı çerçevelere yazma: yer tutucusu olan ya da şablon içeriği dolu çerçeve şart
-  const pickFrame = rs => { const c = rs.filter(r => r.ph || (r.ready && r.len > 0)).sort((x, y) => scoreOf(y) - scoreOf(x)); return c[0] || null; };
+  // Boş editör de geçerli hedeftir: EBYS [ ] yer tutucusu CSS ::before ile çizilebilir.
+  // Hazır işareti yalnızca hedef düzenlenebilir alanın / yer tutucunun bulunduğunu gösterir.
+  const pickFrame = rs => { const c = rs.filter(r => r.ph || r.ready).sort((x, y) => scoreOf(y) - scoreOf(x)); return c[0] || null; };
   function topDiag() {
     const o = [], tag = e => e.tagName + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0].slice(0, 18) : '') + (e.shadowRoot ? '{shadow}' : '');
     const fr = [...document.querySelectorAll('iframe,frame,embed,object')];
