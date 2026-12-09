@@ -338,82 +338,49 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
       }
 
-      const bundleFindings = [];
-      const bundleStats = { scanned: 0, matchedFiles: 0, errors: 0 };
-      const sameOriginScripts = [...new Set(appScripts)].filter(u => {
-        try { return new URL(u, location.href).origin === location.origin; } catch (_) { return false; }
-      }).slice(-60);
-
-      await Promise.all(sameOriginScripts.map(async url => {
-        bundleStats.scanned++;
-        try {
-          const response = await fetch(url, { credentials: 'same-origin' });
-          if (!response.ok) return;
-          const source = await response.text();
-          if (source.length > 8 * 1024 * 1024) return;
-          if (!/RichEdit|dxreControl|dxreInputTarget|create\w*Rich|rich.?edit/i.test(source)) return;
-          bundleStats.matchedFiles++;
-          const patterns = [
-            /new [\w$.]*RichEdit[\w$.]*/g,
-            /create[\w$]*Rich[\w$]*\s*\(/gi,
-            /dxreControl/g,
-            /dxreInputTarget/g,
-            /_insertTextOnPosition/g,
-            /_clearTextOnInterval/g,
-            /richEdit\.document/g,
-            /getText\s*\(/g,
-            /insertText/g
-          ];
-          for (const re of patterns) {
-            let m, count = 0;
-            while ((m = re.exec(source)) && count++ < 12) {
-              const start = Math.max(0, m.index - 900);
-              const end = Math.min(source.length, m.index + 1300);
-              bundleFindings.push({
-                file: url.split('/').pop(),
-                pattern: re.source,
-                match: m[0],
-                snippet: source.slice(start, end).replace(/\s+/g, ' ')
-              });
-              if (bundleFindings.length >= 40) return;
-            }
-          }
-        } catch (_) {
-          bundleStats.errors++;
-        }
-      }));
-
+      // Kısa tanı: bundle'ları her denemede yeniden indirme/tarama.
+      // Sıradaki araştırma, daha önce denenmeyen NUSA kayıt köprüsü ve holder bağlantısıdır.
+      const editorHost = document.querySelector('editor-giden-evrak-v2');
+      const dx = document.querySelector('.dxreControl');
+      const ownKeys = el => {
+        if (!el) return [];
+        try { return Object.getOwnPropertyNames(el).filter(k => /component|strategy|instance|editor|rich|control|view|ng/i.test(k)).slice(0, 25); }
+        catch (_) { return []; }
+      };
+      const nusa = {
+        registerCustomControlType: typeof window.NUSA_registerCustomControlType,
+        registerCustomContainerType: typeof window.NUSA_registerCustomContainerType,
+        angularDebug: typeof window.ng,
+        customElement: !!customElements.get('editor-giden-evrak-v2'),
+        hostKeys: ownKeys(editorHost),
+        controlKeys: ownKeys(dx),
+        hostPrototype: editorHost ? safe(() => Object.getOwnPropertyNames(Object.getPrototypeOf(editorHost)).slice(0, 35)) : [],
+        controlPrototype: dx ? safe(() => Object.getOwnPropertyNames(Object.getPrototypeOf(dx)).slice(0, 35)) : []
+      };
       return {
         frameUrl: location.href,
         editorNodeCount: editorEls.length,
         nodes,
-        richEditPrototype: prototypeChain(richClass && richClass.prototype),
-        richEditStatic: names(richClass),
-        appScripts,
-        bundleStats,
-        bundleFindings,
-        globals: {
-          ng: summarize(window.ng),
-          DevExpress: summarize(window.DevExpress),
-          ASPxClientControl: summarize(window.ASPxClientControl),
-          customEditor: summarize(customElements.get('editor-giden-evrak-v2'))
-        },
-        richEditNamespace: describeNamespace(rich),
-        richEditStaticMembers: safe(() => rich && rich.RichEdit ? names(rich.RichEdit) : []),
-        resources,
-        scripts: [...document.scripts].map(s => s.src).filter(Boolean).filter(s => /rich|edit|dxre|devexpress/i.test(s)).slice(0, 40),
         richCandidates,
-        customElementNames: (() => {
-          const ctor = customElements.get('editor-giden-evrak-v2');
-          return ctor ? [{ name: 'editor-giden-evrak-v2', proto: protoNames(ctor.prototype), keys: names(ctor.prototype) }] : [];
-        })()
+        globals: {
+          DevExpress: summarize(window.DevExpress),
+          RichEdit: summarize(richClass),
+          NUSA_registerCustomControlType: typeof window.NUSA_registerCustomControlType,
+          NUSA_registerCustomContainerType: typeof window.NUSA_registerCustomContainerType
+        },
+        newChecks: nusa
       };
     },
     args: [isInsert ? 'insert' : 'inspect', plainText]
   }).then(results => {
     const valid = (results || []).map(r => r && r.result).filter(Boolean);
     const chosen = valid.find(r => r.inserted || (r.richCandidates && r.richCandidates.length > 0) || (r.editorNodeCount > 0)) || valid[0] || null;
-    sendResponse({ ok: true, result: chosen, allFrames: valid });
+    sendResponse({ ok: true, result: chosen, allFrames: valid.map(r => ({
+      frameUrl: r.frameUrl, editorNodeCount: r.editorNodeCount,
+      candidateCount: (r.richCandidates || []).length,
+      newChecks: r.newChecks || null,
+      inserted: !!r.inserted, message: r.message || ''
+    })) });
   }).catch(error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) }));
   return true;
 });
