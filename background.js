@@ -165,11 +165,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         return { inserted: false, message: 'DevExpress RichEdit nesnesi veya [ ] aralığı bulunamadı.', candidates: richCandidates.length, attempts };
       }
+      // EBYS bundle'larından RichEdit'in gerçek başlatma ve instance erişim kodunu bul.
+      const bundleFindings = [];
+      const bundleUrls = appScripts.filter(u => /^(https?:)?\\/\\//.test(u) && new URL(u, location.href).origin === location.origin).slice(-100);
+      await Promise.all(bundleUrls.map(async url => {
+        try {
+          const response = await fetch(url, { credentials: 'same-origin' });
+          if (!response.ok) return;
+          const source = await response.text();
+          if (!/RichEdit|dxreControl|dxreInputTarget|create\w*Rich|rich.?edit/i.test(source)) return;
+          const patterns = [/new [\\w$.]*RichEdit[\\w$.]*/g, /[\\w$.]*RichEdit[\\w$.]*\\s*\\(/g,
+            /dxreControl/g, /dxreInputTarget/g, /insertText/g, /create\w*Rich\w*/gi];
+          for (const re of patterns) {
+            let m, count = 0;
+            while ((m = re.exec(source)) && count++ < 8) {
+              const start = Math.max(0, m.index - 260), end = Math.min(source.length, m.index + 520);
+              bundleFindings.push({ file: url.split('/').pop(), match: m[0], snippet: source.slice(start,end) });
+              if (bundleFindings.length >= 70) return;
+            }
+          }
+        } catch (_) {}
+      }));
       const result = {
         href: location.href,
         richEditPrototype: prototypeChain(richClass && richClass.prototype),
         richEditStatic: names(richClass),
         appScripts,
+        bundleFindings,
         frames:frameInfo,
         globals: {
           ng: summarize(window.ng),
