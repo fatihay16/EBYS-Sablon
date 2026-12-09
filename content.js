@@ -6,10 +6,9 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // DevExpress nesnelerini MAIN world'de incelemek için service worker köprüsü.
   async function inspectPageEditor() {
-    if (!IS_TOP) return null;
     try {
       const response = await chrome.runtime.sendMessage({ type: 'EBYSX_INSPECT_EDITOR' });
-      return response && response.ok ? response.result : { error: response && response.error || 'Yanıt alınamadı' };
+      return response && response.ok ? response.result : { error: (response && response.error) || 'Yanıt alınamadı' };
     } catch (e) {
       return { error: e && e.message ? e.message : String(e) };
     }
@@ -18,7 +17,7 @@
   async function insertViaMainRichEdit(plain) {
     try {
       const response = await chrome.runtime.sendMessage({ type: 'EBYSX_INSERT_RICHEDIT', plain });
-      return response && response.ok ? response.result : { inserted: false, message: response && response.error || 'Ana sayfa RichEdit yanıt vermedi.' };
+      return response && response.ok ? response.result : { inserted: false, message: (response && response.error) || 'RichEdit yanıt vermedi.' };
     } catch (e) {
       return { inserted: false, message: e && e.message ? e.message : String(e) };
     }
@@ -535,6 +534,11 @@
       dbg('EDITÖR JS DOSYALARI=' + (pageEditorInfo.appScripts || []).slice(-35).join('\\n'));
       dbg('RICHEDIT KAYNAKLARI=' + (pageEditorInfo.resources || []).slice(-35).join('\\n'));
       dbg('ÖZEL BİLEŞEN=' + JSON.stringify(pageEditorInfo.customElementNames || []));
+      const bStats = pageEditorInfo.bundleStats || {};
+      const bFindings = pageEditorInfo.bundleFindings || [];
+      dbg('BUNDLE TARAMA=' + JSON.stringify(bStats) + ' | BULGU SAYISI=' + bFindings.length + (bFindings.length
+        ? '\\n' + bFindings.slice(0, 20).map(f => `[${f.file} | ${f.pattern}] ${f.match} -> ${f.snippet}`).join('\\n')
+        : '\\nBundle içinde eşleşme bulunamadı veya tarama boş döndü.'));
     } else if (pageEditorInfo && pageEditorInfo.error) dbg('EDITÖR İNCELEME HATASI=' + pageEditorInfo.error);
     saveDefaults();
     // DevExpress'in kendi belge modelinde [ ] aralığını bulup doğrudan değiştir.
