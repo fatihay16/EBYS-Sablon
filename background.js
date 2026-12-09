@@ -31,6 +31,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return t + ':' + ((value.constructor && value.constructor.name) || '') +
           ' keys=[' + names(value).slice(0, 35).join(',') + ']';
       };
+      const inspectNode = el => {
+        const ctx = safe(() => el.__ngContext__);
+        const ctxInfo = Array.isArray(ctx) ? {
+          length: ctx.length,
+          slots: ctx.slice(0, 25).map((v, i) => i + ':' + summarize(v))
+        } : summarize(ctx);
+        return {
+          tag: el.tagName,
+          id: el.id || '',
+          cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
+          ngContext: ctxInfo
+        };
+      };
       const describeNamespace = obj => {
         if (!obj) return null;
         return names(obj).map(k => {
@@ -87,12 +100,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const appScripts = safe(() => performance.getEntriesByType('resource')
         .map(x => x.name).filter(x => /\.js(?:[?#]|$)/i.test(x)).slice(-160)) || [];
 
+      const editorEls = [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')];
+      const nodes = editorEls.slice(0, 12).map(inspectNode);
+
       const richCandidates = [];
       const richObjects = [];
       const seenObjects = new WeakSet();
       const queue = [];
 
-      const seedEls = [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget,app-root')].slice(0, 30);
+      const seedEls = [...editorEls, ...document.querySelectorAll('app-root')].slice(0, 35);
       for (const el of seedEls) {
         const tagLabel = el.tagName + (el.id ? '#' + el.id : '') +
           (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : '');
@@ -105,7 +121,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
       }
 
-      // Tüm __ngContext__ taşıyan düğümleri de tarama kuyruğuna ekle
       for (const el of [...document.querySelectorAll('*')].slice(0, 1500)) {
         const ctx = safe(() => el.__ngContext__);
         if (ctx) {
@@ -252,6 +267,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const ok = after.includes(expected) || (cleanPlain.trim().length > 0 && after.includes(cleanPlain.trim().slice(0, 24)));
             return {
               frameUrl: location.href,
+              editorNodeCount: editorEls.length,
               inserted: ok,
               method: methodUsed,
               index: match.index,
@@ -269,6 +285,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         return {
           frameUrl: location.href,
+          editorNodeCount: editorEls.length,
           inserted: false,
           message: 'Bu frame içinde DevExpress RichEdit nesnesi veya [ ] aralığı bulunamadı.',
           candidates: richCandidates.length,
@@ -319,6 +336,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       return {
         frameUrl: location.href,
+        editorNodeCount: editorEls.length,
+        nodes,
         richEditPrototype: prototypeChain(richClass && richClass.prototype),
         richEditStatic: names(richClass),
         appScripts,
@@ -344,7 +363,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     args: [isInsert ? 'insert' : 'inspect', plainText]
   }).then(results => {
     const valid = (results || []).map(r => r && r.result).filter(Boolean);
-    const chosen = valid.find(r => r.inserted || (r.richCandidates && r.richCandidates.length > 0)) || valid[0] || null;
+    const chosen = valid.find(r => r.inserted || (r.richCandidates && r.richCandidates.length > 0) || (r.editorNodeCount > 0)) || valid[0] || null;
     sendResponse({ ok: true, result: chosen, allFrames: valid });
   }).catch(error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) }));
   return true;
