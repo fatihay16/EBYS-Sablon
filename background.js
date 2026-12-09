@@ -261,13 +261,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               const bracketHints = [...found.value.matchAll(/[\[\]［］【】]/g)]
                 .slice(0, 12)
                 .map(m => ({ at: m.index, char: m[0], around: found.value.slice(Math.max(0, m.index - 35), Math.min(found.value.length, m.index + 55)).replace(/\s+/g, ' ') }));
+              const objectInfo = value => {
+                if (!value || (typeof value !== 'object' && typeof value !== 'function')) return summarize(value);
+                const own = safe(() => Object.getOwnPropertyNames(value).slice(0, 70)) || [];
+                const methods = [];
+                let p = value, depth = 0;
+                while (p && depth++ < 5 && methods.length < 180) {
+                  for (const k of safe(() => Object.getOwnPropertyNames(p)) || []) {
+                    try { if (typeof p[k] === 'function' && !methods.includes(k)) methods.push(k); } catch (_) {}
+                  }
+                  p = safe(() => Object.getPrototypeOf(p));
+                }
+                return { class: safe(() => value.constructor && value.constructor.name), keys: own, methods };
+              };
+              const selection = safe(() => ed.selection);
+              const core = safe(() => doc && doc._core);
+              const processor = safe(() => doc && doc._processor);
+              const native = safe(() => ed._native);
               const docInfo = {
                 editorClass: safe(() => ed.constructor && ed.constructor.name),
                 editorKeys: safe(() => Object.getOwnPropertyNames(ed).slice(0, 45)),
+                editorNative: objectInfo(native),
+                selection: objectInfo(selection),
+                selectionState: {
+                  active: summarize(safe(() => selection && selection.active)),
+                  isCollapsed: summarize(safe(() => selection && selection.isCollapsed)),
+                  anchor: summarize(safe(() => selection && selection.anchor)),
+                  focus: summarize(safe(() => selection && selection.focus)),
+                  interval: summarize(safe(() => selection && selection.interval)),
+                  start: summarize(safe(() => selection && selection.start)),
+                  end: summarize(safe(() => selection && selection.end))
+                },
                 documentClass: safe(() => doc && doc.constructor && doc.constructor.name),
                 documentKeys: safe(() => Object.getOwnPropertyNames(doc).slice(0, 45)),
+                documentCore: objectInfo(core),
+                documentProcessor: objectInfo(processor),
                 subDocumentClass: safe(() => found.sub && found.sub.constructor && found.sub.constructor.name),
                 subDocumentKeys: safe(() => Object.getOwnPropertyNames(found.sub).slice(0, 45)),
+                subDocumentCore: objectInfo(safe(() => found.sub && found.sub._core)),
+                layout: objectInfo(safe(() => ed.layout)),
+                history: objectInfo(safe(() => ed.history)),
                 textStart: compact.slice(0, 180),
                 textEnd: compact.slice(-260),
                 bracketHints
