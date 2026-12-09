@@ -228,6 +228,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // birden çok paragrafa yayar ve kayıttan sonra alan kodu görünür/bozuk kalır.
         // Satır sonu (\u000b = Shift+Enter, DOCX'te <w:br/>) alanı tek paragrafta tutar.
         const cleanPlain = String(plain || '').replace(/\r\n/g, '\n').replace(/\n/g, '\u000b');
+        // Yazıdan sonra: alanın dışında kalan 'Metni buraya yazınız...' kalıntısını güvenle sil + yapı tanısı
+        const ebysxAfter = (ed, sub, text) => {
+          const vis = s => String(s).replace(/\r/g, '¶').replace(/\u000b/g, '↵').replace(/\t/g, '→');
+          const out = { removed: 0, skipped: '', diag: '', undone: false };
+          try {
+            const t = sub.getText();
+            const k = t.search(/DOCVARIABLE\s+"?metin/i);
+            out.diag = vis(t.slice(Math.max(0, k - 40), k + text.length + 220));
+            const re = /[\t \u00a0]*Metni buraya yaz[ıi]n[ıi]z\.{0,3}/g;
+            const hits = []; let m;
+            while ((m = re.exec(t))) hits.push([m.index, m[0].length]);
+            if (!hits.length) return out;
+            const fields = sub.fields, nF = Number(fields.count !== undefined ? fields.count : fields.length || 0);
+            const resIvs = []; let Ctor = null;
+            for (let i = 0; i < Math.min(nF, 300); i++) {
+              const f = fields.getByIndex ? fields.getByIndex(i) : fields[i], r = f && f.resultInterval;
+              if (r) { resIvs.push([r.start, r.start + r.length]); Ctor = Ctor || r.constructor; }
+            }
+            if (!Ctor) { out.skipped = 'Interval sınıfı yok'; return out; }
+            const prefix = text.trim().slice(0, 30);
+            ed.beginUpdate();
+            try {
+              for (const [s, n] of hits.reverse()) {
+                if (resIvs.some(([a, b]) => a >= s && b <= s + n)) { out.skipped += '[' + s + '+' + n + ' alan sonucunu boşaltırdı] '; continue; }
+                sub.deleteText(new Ctor(s, n)); out.removed++;
+              }
+            } finally { ed.endUpdate(); }
+            const t2 = sub.getText(), f2 = sub.fields;
+            const n2 = Number(f2.count !== undefined ? f2.count : f2.length || 0);
+            if (out.removed && (!t2.includes(prefix) || n2 !== nF)) { if (ed.history && ed.history.undo) { for (let i = 0; i < out.removed; i++) ed.history.undo(); } out.undone = true; }
+          } catch (e) { out.skipped += ' hata:' + (e && e.message || e); }
+          return out;
+        };
+        
 
         for (const ed of richObjects) {
           try {
@@ -313,7 +347,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   }
                   const publicPrefix = cleanPlain.trim().slice(0, Math.min(33, cleanPlain.trim().length));
                   if (publicPrefix && publicAfter.includes(publicPrefix)) {
+                    const cleanupInfo = ebysxAfter(ed, found.sub, cleanPlain);
                     return {
+                      cleanup: cleanupInfo,
                       frameUrl: location.href, editorNodeCount: editorEls.length,
                       inserted: true, method: 'DevExpress SubDocument.fields Field.resultInterval',
                       index: publicResultStart, field: 'DOCVARIABLE metin',
