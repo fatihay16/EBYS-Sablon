@@ -257,8 +257,76 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
             const match = /\[\s*\]/.exec(found.value);
             if (!match) {
-              // EBYS şablonundaki gövde DOCVARIABLE alanı, everyone iznine sahip.
-              // Alan kodunu koruyup yalnızca görünen sonuç metnini değiştir.
+              // Önce DevExpress'in resmi Field API'sini kullan: resultInterval,
+              // alanın {Code}Result> yapısındaki yalnızca sonuç metnini kapsar.
+              // Böylece DOCVARIABLE başlangıç/bitiş işaretleri korunur.
+              const publicFields = safe(() => ed.document && ed.document.fields);
+              const publicFieldCount = safe(() => publicFields && publicFields.count) || 0;
+              const publicBodyField = (() => {
+                for (let i = 0; i < Math.min(publicFieldCount, 200); i++) {
+                  const field = safe(() => publicFields.getByIndex(i));
+                  if (!field) continue;
+                  const codeInterval = safe(() => field.codeInterval);
+                  const codeText = codeInterval
+                    ? safe(() => found.sub.getText(codeInterval)) || ''
+                    : '';
+                  const sameSubDocument = !safe(() => field.subDocument) ||
+                    safe(() => field.subDocument) === found.sub;
+                  if (sameSubDocument && /DOCVARIABLE\\s+["']?metin["']?/i.test(codeText)) return field;
+                }
+                return null;
+              })();
+              const publicResultInterval = safe(() => publicBodyField && publicBodyField.resultInterval);
+              const publicResultStart = safe(() => publicResultInterval && publicResultInterval.start);
+              const publicResultLength = safe(() => publicResultInterval && publicResultInterval.length);
+              if (publicBodyField && Number.isFinite(publicResultStart) &&
+                  Number.isFinite(publicResultLength) &&
+                  typeof found.sub.deleteText === 'function' &&
+                  typeof found.sub.insertText === 'function' && cleanPlain.trim()) {
+                const publicRange = new Interval(publicResultStart, publicResultLength);
+                let publicUpdateStarted = false;
+                try {
+                  if (typeof ed.beginUpdate === 'function') {
+                    ed.beginUpdate();
+                    publicUpdateStarted = true;
+                  }
+                  found.sub.deleteText(publicRange);
+                  found.sub.insertText(publicResultStart, cleanPlain);
+                  if (publicUpdateStarted && typeof ed.endUpdate === 'function') {
+                    ed.endUpdate();
+                    publicUpdateStarted = false;
+                  }
+                  await new Promise(resolve => setTimeout(resolve, 400));
+                  let publicAfter = '';
+                  for (const getter of ['getText', 'GetText']) {
+                    try {
+                      const v = typeof found.sub[getter] === 'function' ? found.sub[getter]() : '';
+                      if (typeof v === 'string' && v.length > publicAfter.length) publicAfter = v;
+                    } catch (_) {}
+                  }
+                  const publicPrefix = cleanPlain.trim().slice(0, Math.min(33, cleanPlain.trim().length));
+                  if (publicPrefix && publicAfter.includes(publicPrefix)) {
+                    return {
+                      frameUrl: location.href, editorNodeCount: editorEls.length,
+                      inserted: true, method: 'DevExpress Field.resultInterval',
+                      index: publicResultStart, field: 'DOCVARIABLE metin',
+                      documentVerified: true,
+                      message: 'Metin DOCVARIABLE alanının yalnızca sonuç aralığına yazıldı; alan işaretleri korundu.',
+                      attempts
+                    };
+                  }
+                  attempts.push('Resmi Field.resultInterval ile yazma denendi ancak belge metninde doğrulanamadı.');
+                } catch (publicFieldErr) {
+                  attempts.push('Resmi Field.resultInterval işlemi: ' +
+                    String(publicFieldErr && publicFieldErr.message || publicFieldErr));
+                } finally {
+                  if (publicUpdateStarted && typeof ed.endUpdate === 'function') {
+                    try { ed.endUpdate(); } catch (_) {}
+                  }
+                }
+              }
+
+              // Resmi Field API bulunamazsa, önceki doğrulanmış model-aralığı yöntemi yedek olarak kalır.
               const bodyCore = safe(() => ed.document && ed.document._core);
               const model = safe(() => bodyCore && bodyCore.modelManager && bodyCore.modelManager.model);
               const mainSub = safe(() => model && model.mainSubDocument);
