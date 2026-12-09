@@ -335,7 +335,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           editorNodeCount: editorEls.length,
           inserted: false,
           message: 'Bu frame içinde DevExpress RichEdit nesnesi veya [ ] aralığı bulunamadı.',
-          candidates: richCandidates.length,
+          candidates: richObjects.length,
+          scannedCandidates: richCandidates.length,
+          hookInstalled: !!window.__ebysxHookInstalled,
+          hookCount: safe(() => (window.__ebysxRichEdits || []).length) || 0,
           attempts
         };
       }
@@ -349,7 +352,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try { return Object.getOwnPropertyNames(el).filter(k => /component|strategy|instance|editor|rich|control|view|ng/i.test(k)).slice(0, 25); }
         catch (_) { return []; }
       };
+      const hookObjects = safe(() => Array.isArray(window.__ebysxRichEdits) ? window.__ebysxRichEdits : [] ) || [];
+      const hookObjectInfo = hookObjects.slice(0, 8).map((x, i) => ({
+        index: i,
+        constructor: safe(() => x && x.constructor && x.constructor.name),
+        keys: names(x).slice(0, 35),
+        hasDocument: !!safe(() => x && x.document),
+        beginUpdate: typeof safe(() => x && x.beginUpdate),
+        endUpdate: typeof safe(() => x && x.endUpdate)
+      }));
       const nusa = {
+        hookInstalled: !!window.__ebysxHookInstalled,
+        hookCount: hookObjects.length,
+        hookObjectInfo,
         registerCustomControlType: typeof window.NUSA_registerCustomControlType,
         registerCustomContainerType: typeof window.NUSA_registerCustomContainerType,
         angularDebug: typeof window.ng,
@@ -380,6 +395,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ ok: true, result: chosen, allFrames: valid.map(r => ({
       frameUrl: r.frameUrl, editorNodeCount: r.editorNodeCount,
       candidateCount: (r.richCandidates || []).length,
+      hookInstalled: r.newChecks ? r.newChecks.hookInstalled : undefined,
+      hookCount: r.newChecks ? r.newChecks.hookCount : (r.hookCount || 0),
       newChecks: r.newChecks || null,
       inserted: !!r.inserted, message: r.message || ''
     })) });
