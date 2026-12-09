@@ -109,6 +109,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const queue = [];
 
       const seedEls = [...editorEls, ...document.querySelectorAll('app-root')].slice(0, 35);
+
+      // Angular bileşen örneklerini doğrudan DOM düğümünden al.
+      // Üretim derlemesinde __ngContext__ çoğu zaman LView dizisi değil sayısal kimliktir;
+      // bu yüzden yalnızca __ngContext__ üzerinden nesne grafiği kurmak yeterli değildir.
+      const addSeed = (value, path) => {
+        if (value && (typeof value === 'object' || typeof value === 'function')) {
+          queue.push({ value, path, depth: 0 });
+        }
+      };
+      const angularDebug = safe(() => window.ng);
+      for (const el of seedEls) {
+        const label = el.tagName + (el.id ? '#' + el.id : '');
+        for (const method of ['getComponent', 'getOwningComponent', 'getDirectives']) {
+          try {
+            if (angularDebug && typeof angularDebug[method] === 'function') {
+              const got = angularDebug[method](el);
+              if (Array.isArray(got)) got.forEach((v, i) => addSeed(v, label + '.ng.' + method + '[' + i + ']'));
+              else addSeed(got, label + '.ng.' + method);
+            }
+          } catch (_) {}
+        }
+        // Angular Elements bileşenlerinde asıl örnek componentRef.instance altında bulunur.
+        for (const key of ['ngElementStrategy', '_ngElementStrategy', '__ngElementStrategy',
+          'componentRef', '_componentRef', '__componentRef', 'strategy']) {
+          try {
+            const v = el[key];
+            addSeed(v, label + '.' + key);
+            if (v) {
+              addSeed(v.componentRef, label + '.' + key + '.componentRef');
+              addSeed(v.componentRef && v.componentRef.instance, label + '.' + key + '.componentRef.instance');
+              addSeed(v._componentRef, label + '.' + key + '._componentRef');
+              addSeed(v._componentRef && v._componentRef.instance, label + '.' + key + '._componentRef.instance');
+              addSeed(v.instance, label + '.' + key + '.instance');
+            }
+          } catch (_) {}
+        }
+      }
+
       for (const el of seedEls) {
         const tagLabel = el.tagName + (el.id ? '#' + el.id : '') +
           (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : '');
