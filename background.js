@@ -60,8 +60,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const rich = safe(() => window.DevExpress && window.DevExpress.RichEdit);
       const resources = safe(() => performance.getEntriesByType('resource')
         .map(x=>x.name).filter(x=>/rich.?edit|devexpress|dxre|editor/i.test(x)).slice(-60));
+      const richClass = safe(() => window.DevExpress && window.DevExpress.RichEdit && window.DevExpress.RichEdit.RichEdit);
+      const prototypeChain = obj => safe(() => {
+        const out=[]; let p=obj;
+        while(p && out.length<8) {
+          out.push({name:p.constructor && p.constructor.name || '(anonim)',
+            methods:Object.getOwnPropertyNames(p).filter(k=>typeof p[k]==='function').slice(0,120)});
+          p=Object.getPrototypeOf(p);
+        }
+        return out;
+      });
+      const frameInfo = [...document.querySelectorAll('iframe')].map((fr,i)=>({
+        i,src:fr.getAttribute('src'),cls:fr.className,
+        rect:(()=>{const r=fr.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]})(),
+        name:fr.name,title:fr.title
+      }));
+      const appScripts = performance.getEntriesByType('resource')
+        .map(x=>x.name).filter(x=>/\\.js(?:[?#]|$)/i.test(x)).slice(-100);
       const result = {
         href: location.href,
+        richEditPrototype: prototypeChain(richClass && richClass.prototype),
+        richEditStatic: names(richClass),
+        appScripts,
+        frames:frameInfo,
         globals: {
           ng: summarize(window.ng),
           DevExpress: summarize(window.DevExpress),
