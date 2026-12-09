@@ -76,7 +76,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         name:fr.name,title:fr.title
       }));
       const appScripts = performance.getEntriesByType('resource')
-        .map(x=>x.name).filter(x=>/\\.js(?:[?#]|$)/i.test(x)).slice(-100);
+        .map(x=>x.name).filter(x=>/\.js(?:[?#]|$)/i.test(x)).slice(-160);
       // Angular bileşen bağlamlarından DevExpress RichEdit kontrolünü salt-okunur keşfet.
       const richCandidates = [];
       const seenObjects = new WeakSet();
