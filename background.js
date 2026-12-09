@@ -148,7 +148,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const cmd = ed.commands && ed.commands.insertText;
             if (!cmd || typeof cmd.execute !== 'function') { attempts.push('insertText komutu bulunamadı'); continue; }
             const executed = cmd.execute(plain);
-            await Promise.resolve();
+            await new Promise(resolve => setTimeout(resolve, 300));
             const checkSubs = [doc && doc.mainSubDocument, doc && doc.activeSubDocument, doc].filter(Boolean);
             let after = '';
             for (const sub of checkSubs) {
@@ -156,7 +156,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 try { if (typeof sub[getter] === 'function') { const v = sub[getter](); if (typeof v === 'string' && v.length > after.length) after = v; } } catch (_) {}
               }
             }
-            const ok = after.includes(expected) || (typeof executed === 'boolean' && executed);
+            const ok = after.includes(expected);
             return { inserted: ok, method: 'DevExpress selection.setSelection + commands.insertText', executed,
               index: match.index, placeholder: match[0], documentVerified: after.includes(expected),
               message: ok ? 'Metin DevExpress belge API komutuyla eklendi.' : 'Komut çağrıldı ancak belge metninde doğrulanamadı.',
