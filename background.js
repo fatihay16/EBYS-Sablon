@@ -300,57 +300,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               const nativeCore = safe(() => native && native.core);
               const processor = safe(() => doc && doc._processor);
               const native = safe(() => ed._native);
+              const mainSub = safe(() => model && model.mainSubDocument);
+              const paraList = safe(() => mainSub && mainSub.paragraphs) || [];
+              const rangeList = safe(() => mainSub && mainSub.rangePermissions) || [];
+              const availableList = safe(() => mainSub && mainSub.availableRangePermissions) || [];
               const docInfo = {
-                editorClass: safe(() => ed.constructor && ed.constructor.name),
-                editorKeys: safe(() => Object.getOwnPropertyNames(ed).slice(0, 45)),
-                editorNative: objectInfo(native),
-                selection: objectInfo(selection),
-                selectionState: {
-                  active: summarize(safe(() => selection && selection.active)),
-                  isCollapsed: summarize(safe(() => selection && selection.isCollapsed)),
-                  anchor: summarize(safe(() => selection && selection.anchor)),
-                  focus: summarize(safe(() => selection && selection.focus)),
-                  interval: summarize(safe(() => selection && selection.interval)),
-                  start: summarize(safe(() => selection && selection.start)),
-                  end: summarize(safe(() => selection && selection.end))
+                length: found.value.length,
+                protection: snapshot(safe(() => model && model.documentProtectionProperties), 3),
+                mainSubDocument: {
+                  id: safe(() => mainSub && mainSub.id),
+                  info: snapshot(safe(() => mainSub && mainSub.info), 2),
+                  rangePermissions: rangeList.slice(0, 10).map(x => snapshot(x, 4)),
+                  availableRangePermissions: availableList.slice(0, 10).map(x => snapshot(x, 4)),
+                  paragraphs: paraList.slice(0, 30).map((p, i) => ({
+                    i,
+                    start: safe(() => p.startLogPosition && p.startLogPosition.value),
+                    length: safe(() => p.length),
+                    style: safe(() => p.paragraphStyle && p.paragraphStyle.styleName),
+                    keys: names(p).slice(0, 18)
+                  })),
+                  fields: (safe(() => mainSub.fields) || []).slice(0, 30).map((x, i) => ({
+                    i, start: safe(() => x.getAbsolutePosition && x.getAbsolutePosition()),
+                    keys: names(x).slice(0, 18),
+                    value: snapshot(x, 2)
+                  }))
                 },
-                documentClass: safe(() => doc && doc.constructor && doc.constructor.name),
-                documentKeys: safe(() => Object.getOwnPropertyNames(doc).slice(0, 45)),
-                documentCore: objectInfo(core),
-                coreSelection: objectInfo(safe(() => core && core.selection)),
-                coreInputPosition: objectInfo(ip),
-                inputPositionValues: snapshot(ip),
-                inputPositionSelection: snapshot(safe(() => ip && ip.selection)),
-                inputPositionSourceRun: snapshot(safe(() => ip && ip.sourceRun)),
-                coreSelection: objectInfo(coreSel),
-                coreSelectionState: snapshot(safe(() => coreSel && coreSel._state)),
-                coreSelectionPreviousState: snapshot(safe(() => coreSel && coreSel._prevState)),
-                coreSelectionInputPosition: snapshot(safe(() => coreSel && coreSel.inputPosition)),
-                coreInputController: objectInfo(safe(() => core && core.inputController)),
-                coreInputControllerValues: snapshot(safe(() => core && core.inputController)),
-                coreModelManager: objectInfo(modelManager),
-                modelSummary: snapshot(model),
-                nativeCoreFocusManager: snapshot(safe(() => nativeCore && nativeCore.focusManager)),
-                coreInputPositionValues: snapshot(ip),
-                corePositionState: {
-                  selection: summarize(safe(() => core && core.selection)),
-                  inputPosition: summarize(safe(() => core && core.inputPosition)),
-                  inputPositionModelChangesListener: summarize(safe(() => core && core.inputPositionModelChangesListener)),
-                  focused: summarize(safe(() => native && native.core && native.core.focusManager && native.core.focusManager.isFocused)),
-                  activeSubDocument: summarize(safe(() => doc && doc.activeSubDocument)),
-                  mainSubDocument: summarize(safe(() => doc && doc.mainSubDocument))
+                caret: {
+                  selection: snapshot(safe(() => coreSel && coreSel._state && coreSel._state.intervalsInfo && coreSel._state.intervalsInfo._intervals), 3),
+                  sourceRunStart: safe(() => ip && ip.sourceRun && ip.sourceRun.startOffset),
+                  sourceRunLength: safe(() => ip && ip.sourceRun && ip.sourceRun.length),
+                  sourceParagraphStyle: safe(() => ip && ip.sourceRun && ip.sourceRun.paragraph && ip.sourceRun.paragraph.paragraphStyle && ip.sourceRun.paragraph.paragraphStyle.styleName)
                 },
-                nativeDocument: objectInfo(safe(() => native && native.document)),
-                nativeCore: objectInfo(safe(() => native && native.core)),
-                documentProcessor: objectInfo(processor),
-                subDocumentClass: safe(() => found.sub && found.sub.constructor && found.sub.constructor.name),
-                subDocumentKeys: safe(() => Object.getOwnPropertyNames(found.sub).slice(0, 45)),
-                subDocumentCore: objectInfo(safe(() => found.sub && found.sub._core)),
-                layout: objectInfo(safe(() => ed.layout)),
-                history: objectInfo(safe(() => ed.history)),
-                textStart: compact.slice(0, 180),
-                textEnd: compact.slice(-260),
-                bracketHints
+                documentTextStart: compact.slice(0, 100),
+                documentTextEnd: compact.slice(-120)
               };
               attempts.push('Belgede [ ] yer tutucusu bulunamadı; metin uzunluğu=' + found.value.length + '; tanı=' + JSON.stringify(docInfo));
               continue;
