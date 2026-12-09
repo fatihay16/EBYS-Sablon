@@ -17,14 +17,13 @@
       "match_origin_as_fallback": true
     }
   ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "page_bridge.js"
-      ],
-      "matches": [
-        "https://ebysweb.belediye.gov.tr/*"
-      ]
-    }
-  ]
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://ebysweb.belediye.gov.tr/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }
