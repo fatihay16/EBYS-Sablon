@@ -285,11 +285,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 const resultStart = bodyField.resultStartPosition.value;
                 const resultEnd = bodyField.fieldEndPosition.value;
                 const resultRange = new Interval(resultStart, resultEnd - resultStart);
+                // Açılış köşeli parantezi DOCVARIABLE sonuç aralığının parçası gibi
+                // davranıp alan güncellemesinde kaybolabiliyor. Bu nedenle [ karakterini
+                // sonuç metninin başına al; kapanış ] alanın dışında kalır ve korunur.
+                const bodyPayload = '[' + cleanPlain;
                 let updateStarted = false;
                 try {
                   if (typeof ed.beginUpdate === 'function') { ed.beginUpdate(); updateStarted = true; }
                   found.sub.deleteText(resultRange);
-                  found.sub.insertText(resultStart, cleanPlain);
+                  found.sub.insertText(resultStart, bodyPayload);
                   if (updateStarted && typeof ed.endUpdate === 'function') { ed.endUpdate(); updateStarted = false; }
                   await new Promise(resolve => setTimeout(resolve, 400));
                   let afterBody = '';
@@ -299,7 +303,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       if (typeof v === 'string' && v.length > afterBody.length) afterBody = v;
                     } catch (_) {}
                   }
-                  const prefix = cleanPlain.trim().slice(0, Math.min(32, cleanPlain.trim().length));
+                  const prefix = bodyPayload.trim().slice(0, Math.min(33, bodyPayload.trim().length));
                   if (prefix && afterBody.includes(prefix)) {
                     return {
                       frameUrl: location.href, editorNodeCount: editorEls.length,
