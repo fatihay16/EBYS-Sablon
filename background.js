@@ -285,10 +285,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 const resultStart = bodyField.resultStartPosition.value;
                 const resultEnd = bodyField.fieldEndPosition.value;
                 const resultRange = new Interval(resultStart, resultEnd - resultStart);
-                // Açılış köşeli parantezi DOCVARIABLE sonuç aralığının parçası gibi
-                // davranıp alan güncellemesinde kaybolabiliyor. Bu nedenle [ karakterini
-                // sonuç metninin başına al; kapanış ] alanın dışında kalır ve korunur.
-                const bodyPayload = '[' + cleanPlain;
+                const bodyPayload = cleanPlain;
                 let updateStarted = false;
                 try {
                   if (typeof ed.beginUpdate === 'function') { ed.beginUpdate(); updateStarted = true; }
