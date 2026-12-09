@@ -272,7 +272,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     : '';
                   const sameSubDocument = !safe(() => field.subDocument) ||
                     safe(() => field.subDocument) === found.sub;
-                  if (sameSubDocument && /DOCVARIABLE\\s+["']?metin["']?/i.test(codeText)) return field;
+                  if (sameSubDocument && /DOCVARIABLE\s+["']?metin["']?/i.test(codeText)) return field;
                 }
                 return null;
               })();
