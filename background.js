@@ -234,7 +234,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const out = { removed: 0, skipped: '', diag: '', undone: false };
           try {
             const t = sub.getText();
-            const k = t.search(/DOCVARIABLE\s+"?metin/i);
+            const k = t.search(/DOCVARIABLE\s+"metin"/i);
             out.diag = vis(t.slice(Math.max(0, k - 40), k + text.length + 220));
             const re = /[\t \u00a0]*Metni buraya yaz[ıi]n[ıi]z\.{0,3}/g;
             const hits = []; let m;
@@ -314,7 +314,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   const codeText = codeInterval
                     ? safe(() => found.sub.getText(codeInterval)) || ''
                     : '';
-                  if (/DOCVARIABLE\s+["']?metin["']?/i.test(codeText)) return field;
+                  if (/^\s*DOCVARIABLE\s+(["']?)metin\1\s*$/i.test(codeText)) return field;   // TAM "metin" (metin_bas / metin_son DEĞİL)
                 }
                 return null;
               })();
