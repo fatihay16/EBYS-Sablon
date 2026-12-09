@@ -347,17 +347,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (!/RichEdit|dxreControl|dxreInputTarget|create\w*Rich|rich.?edit/i.test(source)) return;
           bundleStats.matchedFiles++;
           const patterns = [
-            /new [\w$.]*RichEdit[\w$.]*/g,
-            /create[\w$]*Rich[\w$]*\s*\(/gi,
+            /new [\\w$.]*RichEdit[\\w$.]*/g,
+            /create[\\w$]*Rich[\\w$]*\\s*\\(/gi,
             /dxreControl/g,
             /dxreInputTarget/g,
+            /_insertTextOnPosition/g,
+            /_clearTextOnInterval/g,
+            /richEdit\\.document/g,
+            /getText\\s*\\(/g,
             /insertText/g
           ];
           for (const re of patterns) {
             let m, count = 0;
-            while ((m = re.exec(source)) && count++ < 4) {
-              const start = Math.max(0, m.index - 120);
-              const end = Math.min(source.length, m.index + 220);
+            while ((m = re.exec(source)) && count++ < 12) {
+              const start = Math.max(0, m.index - 900);
+              const end = Math.min(source.length, m.index + 1300);
               bundleFindings.push({
                 file: url.split('/').pop(),
                 pattern: re.source,
