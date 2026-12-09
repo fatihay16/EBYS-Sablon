@@ -451,6 +451,16 @@
     const leaves = [...el.querySelectorAll('*')].filter(n => n.children.length === 0 && noBtn(n) && visible(n) && (n.textContent || '').trim());
     const cand = [...new Set([el.querySelector('.sdpAdi'), leaves.find(n => code && n.textContent.includes(code)), el.querySelector('.dx-treeview-item-content'), el].filter(Boolean))];
     const node = el.closest('.dx-treeview-node') || el;
+    // DevExtreme treeview seçimi toggle davranışındadır: zaten seçili öğeye
+    // yeniden tıklamak seçimi kaldırır. Aynı dosya kodu tekrar çalıştırıldığında
+    // mevcut seçimi koru ve tıklama üretme.
+    if (node.classList.contains('dx-state-selected') ||
+        node.getAttribute('aria-selected') === 'true' ||
+        el.classList.contains('dx-state-selected') ||
+        el.getAttribute('aria-selected') === 'true') {
+      lastClick = 'ÖĞE ZATEN SEÇİLİ; ikinci tıklama atlandı: ' + (el.textContent || '').trim().slice(0, 120);
+      return 'zaten seçili';
+    }
     const hostInfo = () => { const h = window.__ebysxHost; return h ? [...h.querySelectorAll('input')].map(i => i.value).join(',') + '#' + h.textContent.trim().length : ''; };
     const ovl = () => [...document.querySelectorAll('.dx-overlay-wrapper')].reduce((a, w) => a + w.outerHTML.length, 0);
     const sig = () => [node.className, el.className, node.getAttribute('aria-selected'), hostInfo(), treeItems().length, (getEditor().best || { len: -1 }).len, ovl()].join(' | ');
