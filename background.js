@@ -8,51 +8,54 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] },
     world: 'MAIN',
     func: () => {
+      const safe = fn => { try { return fn(); } catch (e) { return '[hata: ' + String(e).slice(0,120) + ']'; } };
+      const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0,100));
+      const protoNames = obj => safe(() => {
+        const out = []; let p = Object.getPrototypeOf(obj);
+        while (p && out.length < 6) { out.push(p.constructor && p.constructor.name || '(anonim)'); p = Object.getPrototypeOf(p); }
+        return out;
+      });
+      const summarize = value => {
+        if (value == null) return String(value);
+        const t = typeof value;
+        if (t !== 'object' && t !== 'function') return t + ':' + String(value).slice(0,70);
+        return t + ':' + ((value.constructor && value.constructor.name) || '') +
+          ' keys=[' + names(value).slice(0,35).join(',') + ']';
+      };
+      const inspectNode = el => {
+        const own = names(el);
+        const interesting = {};
+        for (const k of own) {
+          if (!/ng|editor|rich|dxre|instance|control|component|view|document|command|model|service/i.test(k)) continue;
+          interesting[k] = summarize(safe(() => el[k]));
+        }
+        const ctx = safe(() => el.__ngContext__);
+        const ctxInfo = Array.isArray(ctx) ? {
+          length:ctx.length,
+          slots:ctx.slice(0,35).map((v,i)=>i+':'+summarize(v))
+        } : summarize(ctx);
+        let ngComponent = null;
+        if (window.ng && typeof window.ng.getComponent === 'function')
+          ngComponent = safe(() => {
+            const c = window.ng.getComponent(el);
+            return c ? {constructor:c.constructor && c.constructor.name,keys:names(c),proto:protoNames(c),
+              interesting:Object.fromEntries(names(c).filter(k=>/editor|rich|dxre|instance|control|component|view|document|command/i.test(k)).slice(0,50).map(k=>[k,summarize(safe(()=>c[k]))]))} : null;
+          });
+        return {tag:el.tagName,id:el.id,cls:typeof el.className==='string'?el.className.slice(0,100):'',
+          ownKeys:own.slice(0,100),proto:protoNames(el),interesting,ngContext:ctxInfo,ngComponent};
+      };
       const result = {
         href: location.href,
-        hasASPxClientControl: !!window.ASPxClientControl,
-        hasASPxClientRichEdit: typeof window.ASPxClientRichEdit,
-        relevantGlobals: Object.keys(window).filter(k => /rich|edit|dxre/i.test(k)).slice(0, 80),
-        controls: []
+        globals: {
+          ng: summarize(window.ng),
+          DevExpress: summarize(window.DevExpress),
+          ASPxClientControl: summarize(window.ASPxClientControl),
+          customEditor: summarize(customElements.get('editor-giden-evrak-v2'))
+        },
+        scripts: [...document.scripts].map(s=>s.src).filter(Boolean).filter(s=>/rich|edit|dxre|devexpress/i.test(s)).slice(0,40),
+        nodes: [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')].slice(0,12).map(inspectNode),
+        customElementNames: [...customElements].filter(([name])=>/editor|rich|dxre/i.test(name)).map(([name,ctor])=>({name,proto:protoNames(ctor.prototype),keys:names(ctor.prototype)})).slice(0,30)
       };
-      const add = (control, index) => {
-        if (!control) return;
-        let element = null, docText = '';
-        try { if (typeof control.GetMainElement === 'function') element = control.GetMainElement(); } catch (_) {}
-        try {
-          const doc = control.document;
-          const sub = doc && (doc.activeSubDocument || doc.mainSubDocument);
-          if (sub && typeof sub.text === 'string') docText = sub.text;
-        } catch (_) {}
-        const commands = control.commands || {};
-        result.controls.push({
-          index,
-          name: control.name || control.namePrefix || (typeof control.GetName === 'function' ? control.GetName() : ''),
-          element: element ? element.tagName + (element.id ? '#' + element.id : '') : '',
-          methods: ['Focus','GetText','SetText','GetHtml','SetHtml','InsertText','InsertHtml'].filter(k => typeof control[k] === 'function'),
-          commands: Object.keys(commands).slice(0, 80),
-          documentLength: docText.length,
-          documentPreview: docText.slice(0, 160)
-        });
-      };
-      try {
-        const api = window.ASPxClientControl;
-        const collection = api && api.GetControlCollection && api.GetControlCollection();
-        if (collection && typeof collection.GetControls === 'function') {
-          const list = collection.GetControls();
-          if (list && typeof list.forEach === 'function') list.forEach(add);
-        }
-      } catch (e) { result.collectionError = String(e); }
-      for (const key of result.relevantGlobals) {
-        try {
-          const value = window[key];
-          if (value && typeof value === 'object' && (value.commands || value.document || value.selection))
-            add(value, result.controls.length);
-        } catch (_) {}
-      }
-      result.dxreElements = [...document.querySelectorAll('[class*=dxre],editor-giden-evrak-v2')].slice(0,30).map(e => ({
-        tag:e.tagName,id:e.id,cls:typeof e.className==='string'?e.className.slice(0,100):''
-      }));
       return result;
     }
   }).then(results => sendResponse({ ok: true, result: results && results[0] ? results[0].result : null }))
