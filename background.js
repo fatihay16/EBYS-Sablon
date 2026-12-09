@@ -347,14 +347,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (!/RichEdit|dxreControl|dxreInputTarget|create\w*Rich|rich.?edit/i.test(source)) return;
           bundleStats.matchedFiles++;
           const patterns = [
-            /new [\\w$.]*RichEdit[\\w$.]*/g,
-            /create[\\w$]*Rich[\\w$]*\\s*\\(/gi,
+            /new [\w$.]*RichEdit[\w$.]*/g,
+            /create[\w$]*Rich[\w$]*\s*\(/gi,
             /dxreControl/g,
             /dxreInputTarget/g,
             /_insertTextOnPosition/g,
             /_clearTextOnInterval/g,
-            /richEdit\\.document/g,
-            /getText\\s*\\(/g,
+            /richEdit\.document/g,
+            /getText\s*\(/g,
             /insertText/g
           ];
           for (const re of patterns) {
