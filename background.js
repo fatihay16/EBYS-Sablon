@@ -283,7 +283,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   Number.isFinite(publicResultLength) &&
                   typeof found.sub.deleteText === 'function' &&
                   typeof found.sub.insertText === 'function' && cleanPlain.trim()) {
-                const publicRange = new Interval(publicResultStart, publicResultLength);
+                const publicRange = publicResultInterval;
                 let publicUpdateStarted = false;
                 try {
                   if (typeof ed.beginUpdate === 'function') {
