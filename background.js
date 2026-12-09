@@ -287,7 +287,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 for (const k of safe(() => Object.getOwnPropertyNames(value).slice(0, 45)) || []) {
                   let v = safe(() => value[k]);
                   if (typeof v === 'function') continue;
-                  if (v && typeof v === 'object' && depth >= 2) {
+                  if (v && typeof v === 'object' && depth >= 4) {
                     out[k] = '[' + ((v.constructor && v.constructor.name) || 'Object') + ' keys:' + names(v).slice(0, 12).join(',') + ']';
                   } else out[k] = snapshot(v, depth + 1, seen);
                 }
