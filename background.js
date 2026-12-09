@@ -259,8 +259,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (!match) {
               // EBYS şablonundaki gövde DOCVARIABLE alanı, everyone iznine sahip.
               // Alan kodunu koruyup yalnızca görünen sonuç metnini değiştir.
-              const core = safe(() => ed.document && ed.document._core);
-              const model = safe(() => core && core.modelManager && core.modelManager.model);
+              const bodyCore = safe(() => ed.document && ed.document._core);
+              const model = safe(() => bodyCore && bodyCore.modelManager && bodyCore.modelManager.model);
               const mainSub = safe(() => model && model.mainSubDocument);
               const fields = safe(() => mainSub && mainSub.fields) || [];
               const bodyField = fields.find(f =>
