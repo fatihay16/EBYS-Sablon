@@ -224,7 +224,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (action === 'insert') {
         const expected = 'İlgi sayılı dilekçe ile';
         const attempts = [];
-        const cleanPlain = String(plain || '').replace(/\r\n/g, '\n');
+        // ÖNEMLİ: DOCVARIABLE alanının sonucu TEK paragrafta kalmalı. '\n' (paragraf sonu) alanı
+        // birden çok paragrafa yayar ve kayıttan sonra alan kodu görünür/bozuk kalır.
+        // Satır sonu (\u000b = Shift+Enter, DOCX'te <w:br/>) alanı tek paragrafta tutar.
+        const cleanPlain = String(plain || '').replace(/\r\n/g, '\n').replace(/\n/g, '\u000b');
 
         for (const ed of richObjects) {
           try {
