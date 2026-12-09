@@ -54,7 +54,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         },
         scripts: [...document.scripts].map(s=>s.src).filter(Boolean).filter(s=>/rich|edit|dxre|devexpress/i.test(s)).slice(0,40),
         nodes: [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')].slice(0,12).map(inspectNode),
-        customElementNames: [...customElements].filter(([name])=>/editor|rich|dxre/i.test(name)).map(([name,ctor])=>({name,proto:protoNames(ctor.prototype),keys:names(ctor.prototype)})).slice(0,30)
+        customElementNames: (() => { const ctor = customElements.get('editor-giden-evrak-v2'); return ctor ? [{name:'editor-giden-evrak-v2',proto:protoNames(ctor.prototype),keys:names(ctor.prototype)}] : []; })()
       };
       return result;
     }
