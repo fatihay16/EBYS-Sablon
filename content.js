@@ -506,40 +506,22 @@
     const html = buildHtml(), plain = html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
     if (auto) await sleep(900); // ek ve şablon güncellemesi tamamlandıktan sonra hedefi ara
     const pageEditorInfo = await inspectPageEditor();
-    dbg('GÖRÜNÜR RICHEDIT METİN GİRİŞİ ' + (retry ? '(yeniden deneme) ' : '') +
-      (pageEditorInfo ? ' | DevExpress sayfa bilgisi alındı' : ' | sayfa bilgisi alınamadı'));
+    dbg('RICHEDIT KONTROL=' + (pageEditorInfo && !pageEditorInfo.error ? 'tamam' : (pageEditorInfo && pageEditorInfo.error || 'yanıt yok')));
     if (pageEditorInfo && !pageEditorInfo.error) {
       const candidates = pageEditorInfo.richCandidates || [];
-      dbg('RICHEDIT ADAYLARI=' + candidates.length + (candidates.length
-        ? '\\n' + candidates.slice(0, 8).map(x => 'YOL=' + x.path + ' SINIF=' + x.constructor +
-          ' AD=' + x.name + ' insertText=' + x.hasInsertText + ' insertHtml=' + x.hasInsertHtml +
-          ' focus=' + x.hasFocus + ' KOMUTLAR=[' + (x.commandKeys || []).join(',') + ']').join('\\n')
-        : '\\nAngular/DOM bağlamında doğrudan RichEdit komut nesnesi bulunamadı.'));
-      dbg('EDITÖR DÜĞÜMLERİ=' + (pageEditorInfo.nodes || []).map(x =>
-        x.tag + (x.id ? '#' + x.id : '') + '.' + (x.cls || '') +
-        ' ANGULAR=' + (Array.isArray(x.ngContext) ? 'slot:' + x.ngContext.length + ' [' + x.ngContext.slots.slice(0, 18).map(s => s.split(':')[0] + ':' + s.slice(s.indexOf(':') + 1, s.indexOf(' keys=') > -1 ? s.indexOf(' keys=') : undefined)).join(' | ') + ']' : String(x.ngContext).slice(0, 80))
-      ).join('\\n'));
-      dbg('DEVEXPRESS=' + JSON.stringify(pageEditorInfo.globals || {}));
-      dbg('RICHEDIT API=' + JSON.stringify({
-        namespace: (pageEditorInfo.richEditNamespace || []).map(x => ({
-          name: x.name, type: x.type, summary: x.summary,
-          members: (x.members || []).slice(0, 50), prototype: x.prototype
-        })),
-        richEditPrototype: pageEditorInfo.richEditPrototype || [],
-        static: pageEditorInfo.richEditStatic || [],
-        staticMembers: pageEditorInfo.richEditStaticMembers || [],
-        appScripts: pageEditorInfo.appScripts || [],
-        scriptTags: pageEditorInfo.scripts || []
+      const n = pageEditorInfo.newChecks || {};
+      dbg('ADAY=' + candidates.length + ' | DXRE=' + ((pageEditorInfo.nodes || []).some(x => /dxreControl/.test(x.cls || '')) ? 'var' : 'yok'));
+      dbg('YENİ KONTROLLER=' + JSON.stringify({
+        NUSA_Control: n.registerCustomControlType,
+        NUSA_Container: n.registerCustomContainerType,
+        AngularDebug: n.angularDebug,
+        customElement: n.customElement,
+        hostKeys: n.hostKeys,
+        controlKeys: n.controlKeys,
+        hostPrototype: n.hostPrototype,
+        controlPrototype: n.controlPrototype
       }));
-      dbg('EDITÖR JS DOSYALARI=' + (pageEditorInfo.appScripts || []).slice(-35).join('\\n'));
-      dbg('RICHEDIT KAYNAKLARI=' + (pageEditorInfo.resources || []).slice(-35).join('\\n'));
-      dbg('ÖZEL BİLEŞEN=' + JSON.stringify(pageEditorInfo.customElementNames || []));
-      const bStats = pageEditorInfo.bundleStats || {};
-      const bFindings = pageEditorInfo.bundleFindings || [];
-      dbg('BUNDLE TARAMA=' + JSON.stringify(bStats) + ' | BULGU SAYISI=' + bFindings.length + (bFindings.length
-        ? '\\n' + bFindings.slice(0, 20).map(f => `[${f.file} | ${f.pattern}] ${f.match} -> ${f.snippet}`).join('\\n')
-        : '\\nBundle içinde eşleşme bulunamadı veya tarama boş döndü.'));
-    } else if (pageEditorInfo && pageEditorInfo.error) dbg('EDITÖR İNCELEME HATASI=' + pageEditorInfo.error);
+    } else if (pageEditorInfo && pageEditorInfo.error) dbg('EDITÖR KONTROL HATASI=' + pageEditorInfo.error);
     saveDefaults();
     // DevExpress'in kendi belge modelinde [ ] aralığını bulup doğrudan değiştir.
     const direct = await insertViaMainRichEdit(plain);
@@ -554,10 +536,6 @@
       (direct && direct.attempts ? '\n' + direct.attempts.join('\n') : ''));
     const res = await insertVisibleRichEdit(plain, html);
     dbg(res.log.join('\\n') + '\\nSONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
-    if (!res.ok) {
-      try { await navigator.clipboard.writeText(plain); dbg('Metin panoya kopyalandı; [ ] alanına tıklayıp Ctrl+V ile elle eklenebilir.'); }
-      catch (_) { dbg('Metin panoya da kopyalanamadı.'); }
-    }
   }
   const clk = el => {
     const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
