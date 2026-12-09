@@ -15,6 +15,15 @@
     }
   }
 
+  async function insertViaMainRichEdit(plain) {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'EBYSX_INSERT_RICHEDIT', plain });
+      return response && response.ok ? response.result : { inserted: false, message: response && response.error || 'Ana sayfa RichEdit yanıt vermedi.' };
+    } catch (e) {
+      return { inserted: false, message: e && e.message ? e.message : String(e) };
+    }
+  }
+
   // ======== Editör bulma / yazma: HER çerçevede çalışır (iç içe ve farklı kaynaklı iframe'ler için) ========
   const PH_RE = /Metni buraya yaz/i;
   const MARK_RE = /Sayı|MUSTAFAKEMAL|Konu\s*:|Metni buraya|İlgi sayılı/;
