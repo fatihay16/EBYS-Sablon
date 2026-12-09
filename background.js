@@ -7,7 +7,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   chrome.scripting.executeScript({
     target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] },
     world: 'MAIN',
-    func: (action, plain) => {
+    func: async (action, plain) => {
       const safe = fn => { try { return fn(); } catch (e) { return '[hata: ' + String(e).slice(0,120) + ']'; } };
       const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0,100));
       const protoNames = obj => safe(() => {
@@ -186,7 +186,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         customElementNames: (() => { const ctor = customElements.get('editor-giden-evrak-v2'); return ctor ? [{name:'editor-giden-evrak-v2',proto:protoNames(ctor.prototype),keys:names(ctor.prototype)}] : []; })()
       };
       return result;
-    }
+    },
     args: [message.type === 'EBYSX_INSERT_RICHEDIT' ? 'insert' : 'inspect', message.plain || '']
   }).then(results => sendResponse({ ok: true, result: results && results[0] ? results[0].result : null }))
     .catch(error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) }));
