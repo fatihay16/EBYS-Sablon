@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EBYS İfraz Doldurucu",
-  "version": "1.5",
+  "version": "1.6",
   "description": "EBYS evrak yazma ekranında Konu ve metni otomatik doldurur.",
   "content_scripts": [
     {
