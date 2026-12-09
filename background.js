@@ -304,21 +304,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               const paraList = safe(() => mainSub && mainSub.paragraphs) || [];
               const rangeList = safe(() => mainSub && mainSub.rangePermissions) || [];
               const availableList = safe(() => mainSub && mainSub.availableRangePermissions) || [];
+              const intervalValue = v => {
+                if (v == null) return null;
+                if (typeof v === 'number') return v;
+                if (typeof v.value === 'number') return v.value;
+                if (typeof v._value === 'number') return v._value;
+                return null;
+              };
+              const permissionDetails = list => list.slice(0, 10).map((item, i) => {
+                const iv = safe(() => item._interval) || item;
+                const a = safe(() => iv._start), b = safe(() => iv._end);
+                const start = intervalValue(a), end = intervalValue(b);
+                return { i, start, end, length: start != null && end != null ? end - start : null,
+                  rawStart: snapshot(a, 1), rawEnd: snapshot(b, 1),
+                  userName: safe(() => item.userName), group: safe(() => item.group) };
+              });
+              const paragraphDetails = paraList.map((p, i) => {
+                const start = safe(() => p.startLogPosition && p.startLogPosition.value);
+                const length = safe(() => p.length);
+                return { i, start, length,
+                  style: safe(() => p.paragraphStyle && p.paragraphStyle.styleName),
+                  text: Number.isFinite(start) && Number.isFinite(length)
+                    ? found.value.slice(start, Math.min(found.value.length, start + length)).replace(/\\s+/g, ' ').slice(0, 90) : '' };
+              });
               const docInfo = {
                 length: found.value.length,
                 protection: snapshot(safe(() => model && model.documentProtectionProperties), 3),
                 mainSubDocument: {
                   id: safe(() => mainSub && mainSub.id),
                   info: snapshot(safe(() => mainSub && mainSub.info), 2),
-                  rangePermissions: rangeList.slice(0, 10).map(x => snapshot(x, 4)),
-                  availableRangePermissions: availableList.slice(0, 10).map(x => snapshot(x, 4)),
-                  paragraphs: paraList.slice(0, 30).map((p, i) => ({
-                    i,
-                    start: safe(() => p.startLogPosition && p.startLogPosition.value),
-                    length: safe(() => p.length),
-                    style: safe(() => p.paragraphStyle && p.paragraphStyle.styleName),
-                    keys: names(p).slice(0, 18)
-                  })),
+                  rangePermissions: permissionDetails(rangeList),
+                  availableRangePermissions: permissionDetails(availableList),
+                  paragraphCount: paraList.length,
+                  paragraphs: paragraphDetails.slice(-24),
                   fields: (safe(() => mainSub.fields) || []).slice(0, 30).map((x, i) => ({
                     i, start: safe(() => x.getAbsolutePosition && x.getAbsolutePosition()),
                     keys: names(x).slice(0, 18),
