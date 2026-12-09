@@ -276,6 +276,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               };
               const selection = safe(() => ed.selection);
               const core = safe(() => doc && doc._core);
+              const snapshot = (value, depth = 0, seen = new WeakSet()) => {
+                if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+                if (typeof value === 'function') return '[function ' + (value.name || 'anonim') + ']';
+                if (typeof value !== 'object') return String(value);
+                if (seen.has(value)) return '[circular]';
+                seen.add(value);
+                if (Array.isArray(value)) return value.slice(0, 12).map(v => snapshot(v, depth + 1, seen));
+                const out = {};
+                for (const k of safe(() => Object.getOwnPropertyNames(value).slice(0, 45)) || []) {
+                  let v = safe(() => value[k]);
+                  if (typeof v === 'function') continue;
+                  if (v && typeof v === 'object' && depth >= 2) {
+                    out[k] = '[' + ((v.constructor && v.constructor.name) || 'Object') + ' keys:' + names(v).slice(0, 12).join(',') + ']';
+                  } else out[k] = snapshot(v, depth + 1, seen);
+                }
+                return out;
+              };
+              const ip = safe(() => core && core.inputPosition);
+              const coreSel = safe(() => core && core.selection);
+              const modelManager = safe(() => core && core.modelManager);
+              const model = safe(() => modelManager && modelManager.model);
+              const nativeCore = safe(() => native && native.core);
               const processor = safe(() => doc && doc._processor);
               const native = safe(() => ed._native);
               const docInfo = {
@@ -296,9 +318,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 documentKeys: safe(() => Object.getOwnPropertyNames(doc).slice(0, 45)),
                 documentCore: objectInfo(core),
                 coreSelection: objectInfo(safe(() => core && core.selection)),
-                coreInputPosition: objectInfo(safe(() => core && core.inputPosition)),
+                coreInputPosition: objectInfo(ip),
+                inputPositionValues: snapshot(ip),
+                inputPositionSelection: snapshot(safe(() => ip && ip.selection)),
+                inputPositionSourceRun: snapshot(safe(() => ip && ip.sourceRun)),
+                coreSelection: objectInfo(coreSel),
+                coreSelectionState: snapshot(safe(() => coreSel && coreSel._state)),
+                coreSelectionPreviousState: snapshot(safe(() => coreSel && coreSel._prevState)),
+                coreSelectionInputPosition: snapshot(safe(() => coreSel && coreSel.inputPosition)),
                 coreInputController: objectInfo(safe(() => core && core.inputController)),
-                coreModelManager: objectInfo(safe(() => core && core.modelManager)),
+                coreInputControllerValues: snapshot(safe(() => core && core.inputController)),
+                coreModelManager: objectInfo(modelManager),
+                modelSummary: snapshot(model),
+                nativeCoreFocusManager: snapshot(safe(() => nativeCore && nativeCore.focusManager)),
+                coreInputPositionValues: snapshot(ip),
                 corePositionState: {
                   selection: summarize(safe(() => core && core.selection)),
                   inputPosition: summarize(safe(() => core && core.inputPosition)),
