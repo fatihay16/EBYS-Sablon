@@ -528,6 +528,7 @@
     if (direct && direct.inserted && direct.documentVerified) {
       dbg('DEVEXPRESS DOĞRUDAN EKLEME=' + direct.method +
         ' | yer tutucu konumu=' + direct.index + ' | belge metninde doğrulandı=true');
+      if (direct.cleanup) dbg('KALINTI TEMİZLEME: silinen=' + direct.cleanup.removed + (direct.cleanup.skipped ? ' | atlanan=' + direct.cleanup.skipped : '') + (direct.cleanup.undone ? ' | GERİ ALINDI' : '') + '\\nYAPI=' + direct.cleanup.diag);
       dbg('SONUÇ=YAZILDI');
       return;
     }
