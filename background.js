@@ -80,8 +80,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           (cmds.insertText && typeof cmds.insertText.execute === 'function') ||
           (cmds.insertHtml && typeof cmds.insertHtml.execute === 'function')
         ));
+        // DevExpress RichEdit'in gerçek public nesnesi (bundle'da constructor adı "gb")
+        // setCommandEnabled değil getCommandState sunar. Eski koşul bu nesneyi kaçırıyordu.
         const hasExecuteCmd = typeof safe(() => val.executeCommand) === 'function' &&
-          typeof safe(() => val.setCommandEnabled) === 'function';
+          (typeof safe(() => val.setCommandEnabled) === 'function' ||
+           typeof safe(() => val.getCommandState) === 'function');
+        const hasRichEditLifecycle = typeof safe(() => val.beginUpdate) === 'function' &&
+          typeof safe(() => val.endUpdate) === 'function' &&
+          typeof safe(() => val.createDocumentProcessor) === 'function';
         const doc = safe(() => val.document);
         const sel = safe(() => val.selection);
         const hasDocInsert = !!(doc && (
@@ -90,7 +96,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           (doc.mainSubDocument && typeof doc.mainSubDocument.insertText === 'function')
         ));
         const hasSubDocs = !!(doc && (doc.subDocuments || doc.activeSubDocument || doc.mainSubDocument));
-        return hasCmdInsert || hasExecuteCmd || (hasDocInsert && (hasSubDocs || !!sel));
+        return hasCmdInsert || hasExecuteCmd || (hasRichEditLifecycle && !!doc) ||
+          (hasDocInsert && (hasSubDocs || !!sel));
       };
 
       const rich = safe(() => window.DevExpress && window.DevExpress.RichEdit);
