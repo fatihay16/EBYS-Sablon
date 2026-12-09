@@ -331,12 +331,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     ed.beginUpdate();
                     publicUpdateStarted = true;
                   }
+                  // Şablondaki yer tutucu ' Metni buraya yazınız...' başında boşlukla başlıyor; izinli aralığın
+                  // başlangıç işareti '[' bu boşluğun üzerine çiziliyor. Boşluk silinince '[' görünmez oluyor.
+                  const oldResultText = safe(() => found.sub.getText(publicResultInterval)) || '';
+                  const leadSpace = (/^[ \t\u00a0]+/.exec(oldResultText) || [' '])[0];
                   found.sub.deleteText(publicResultInterval);
-                  found.sub.insertText(publicResultStart, cleanPlain);
+                  found.sub.insertText(publicResultStart, leadSpace + cleanPlain);
                   if (publicUpdateStarted && typeof ed.endUpdate === 'function') {
                     ed.endUpdate();
                     publicUpdateStarted = false;
                   }
+                  try { if (typeof ed.adjust === 'function') ed.adjust(); } catch (_) {}
                   await new Promise(resolve => setTimeout(resolve, 400));
                   let publicAfter = '';
                   for (const getter of ['getText', 'GetText']) {
