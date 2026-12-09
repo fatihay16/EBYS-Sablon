@@ -1,0 +1,650 @@
+(() => {
+  const IS_TOP = window.top === window;
+  if (IS_TOP && document.getElementById('ebysx-root')) return;
+  if (window.__ebysxLoaded) return; window.__ebysxLoaded = true;
+  const FID = Math.random().toString(36).slice(2, 8);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // ======== Editör bulma / yazma: HER çerçevede çalışır (iç içe ve farklı kaynaklı iframe'ler için) ========
+  const PH_RE = /Metni buraya yaz/i;
+  const MARK_RE = /Sayı|MUSTAFAKEMAL|Konu\s*:|Metni buraya|İlgi sayılı/;
+  const ownRoot = () => document.getElementById('ebysx-root');
+  function deepEls(n, out = []) {
+    for (const el of (n.querySelectorAll ? n.querySelectorAll('*') : [])) { out.push(el); if (el.shadowRoot) deepEls(el.shadowRoot, out); }
+    return out;
+  }
+  function editableRoots() {
+    const r = ownRoot();
+    return deepEls(document).filter(el => el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable) && !(r && r.contains(el)));
+  }
+  function findTextNode(re) {
+    const scopes = [document.body, ...deepEls(document).filter(e => e.shadowRoot).map(e => e.shadowRoot)].filter(Boolean);
+    for (const sc of scopes) {
+      const tw = document.createTreeWalker(sc, NodeFilter.SHOW_TEXT); let n;
+      while ((n = tw.nextNode())) { if (re.test(n.textContent) && !(ownRoot() && ownRoot().contains(n))) return n; }
+    }
+    return null;
+  }
+  function getEd() {
+    const all = editableRoots().map(el => ({ root: el, len: el.textContent.trim().length }));
+    const good = all.filter(x => x.len > 0), pref = good.filter(x => MARK_RE.test(x.root.textContent));
+    const pool = pref.length ? pref : good.length ? good : all;
+    pool.sort((x, y) => y.len - x.len);
+    return { best: pool[0] || null, all };
+  }
+  function findWrapper(rt, re) {
+    const tw = document.createTreeWalker(rt, NodeFilter.SHOW_TEXT); let n;
+    while ((n = tw.nextNode())) {
+      if (!re.test(n.textContent)) continue;
+      let a = n.parentElement;
+      while (a && a !== rt) { const c = getComputedStyle(a, '::before').content; if (c && c.includes('[')) return a; a = a.parentElement; }
+      return n.parentElement;
+    }
+    return null;
+  }
+  function findBracket(rt) {
+    return [...rt.querySelectorAll('*')].find(el => { const c = getComputedStyle(el, '::before').content; return c && c !== 'none' && c !== 'normal' && c.includes('['); }) || null;
+  }
+  const chainOf = (n, rt) => { const o = []; for (let a = n; a && o.length < 8; a = a.parentElement) { const ce = a.getAttribute && a.getAttribute('contenteditable'); o.push(a.tagName + (a.className && typeof a.className === 'string' ? '.' + a.className.split(' ')[0].slice(0, 18) : '') + (ce !== null ? '[ce=' + ce + ']' : '') + (a.isContentEditable ? '*' : '')); if (a === rt) break; } return o.join(' < '); };
+  function clickAt(el) {
+    const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+    [['pointerdown', 1], ['mousedown', 1], ['pointerup', 0], ['mouseup', 0], ['click', 0]].forEach(([t, b]) => {
+      const C = t.startsWith('pointer') ? PointerEvent : MouseEvent;
+      el.dispatchEvent(new C(t, { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, button: 0, buttons: b, detail: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+    });
+  }
+  // kullanıcının editördeki son imleci
+  document.addEventListener('selectionchange', () => {
+    const sl = getSelection(); if (!sl || !sl.rangeCount) return;
+    const n = sl.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
+    if (el && el.isContentEditable && !(ownRoot() && ownRoot().contains(el))) window.__ebysxRange = sl.getRangeAt(0).cloneRange();
+  });
+  function probeLocal() {
+    const { best, all } = getEd(), tn = findTextNode(PH_RE), sl = getSelection();
+    const ready = !!(tn || (best && best.len > 0 && (findWrapper(best.root, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(best.root))));
+    return { fid: FID, top: IS_TOP, url: location.href.slice(0, 70), vw: innerWidth, vh: innerHeight,
+      editables: all.map(x => x.root.tagName + '.' + String(x.root.className).slice(0, 16) + ':' + x.len),
+      len: best ? best.len : -1, ph: !!tn, phChain: tn ? chainOf(tn.parentElement, null) : '', ready,
+      hasText: !!(best && /İlgi sayılı dilekçe ile/.test(best.root.textContent)) || !!(document.body && /İlgi sayılı dilekçe ile/.test(document.body.textContent)),
+      cursor: !!(best && sl && sl.rangeCount && best.root.contains(sl.anchorNode)), saved: !!window.__ebysxRange };
+  }
+  async function insertLocal(m) {
+    const { html, plain, auto } = m, log = [];
+    const tn = findTextNode(PH_RE);
+    let ed = getEd().best, hold = tn ? tn.parentElement : null;
+    if (hold && !hold.isContentEditable) { log.push('yer tutucu yazılabilir değil, tıklanıyor'); clickAt(hold); await sleep(500); ed = getEd().best; }
+    const rt = ed ? ed.root : (document.body);
+    const wrapFound = ed ? (findWrapper(rt, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(rt)) : null;
+    const wrap = wrapFound || (hold && rt.contains(hold) ? hold : rt);
+    const hasTxt = () => /İlgi sayılı dilekçe ile/.test(rt.textContent);
+    const sl = () => getSelection();
+    const selectNode = node => { const r = document.createRange(); r.selectNodeContents(node); if (node === rt && rt.textContent.trim()) r.collapse(false); sl().removeAllRanges(); sl().addRange(r); };
+    log.push('KÖK=' + chainOf(rt, null).slice(0, 80) + ' | YER TUTUCU=' + (tn ? chainOf(tn.parentElement, rt) : 'yok') + ' | BÖLGE=' + chainOf(wrap, rt));
+    if (ed) (rt.tagName === 'BODY' ? window : rt).focus();
+    if (!auto) {   // elle: kullanıcının imleci
+      const inRoot = sl().rangeCount && rt.contains(sl().anchorNode);
+      if (!inRoot && window.__ebysxRange && rt.contains(window.__ebysxRange.commonAncestorContainer)) { sl().removeAllRanges(); sl().addRange(window.__ebysxRange); }
+      if (sl().rangeCount && rt.contains(sl().anchorNode)) { document.execCommand('insertHTML', false, html); if (hasTxt()) return { fid: FID, how: 'imleç konumu', log }; }
+    }
+    const tries = [
+      ['insertHTML(bölge)', () => { selectNode(wrap); return document.execCommand('insertHTML', false, html); }],
+      ['insertHTML(yer tutucu metni)', () => { if (!tn) return false; const r = document.createRange(); r.selectNodeContents(tn); sl().removeAllRanges(); sl().addRange(r); return document.execCommand('insertHTML', false, html); }],
+      ['paste olayı', () => { selectNode(wrap); const dt = new DataTransfer(); dt.setData('text/html', html); dt.setData('text/plain', plain); const tgt = (wrap.closest && wrap.closest('[contenteditable=true]')) || rt; const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); tgt.dispatchEvent(ev); return ev.defaultPrevented; }],
+      ['doğrudan DOM', () => { const t = (hold && hold !== rt) ? hold : (wrap !== rt ? wrap : null); if (!t) return false; t.innerHTML = html; t.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })); rt.dispatchEvent(new Event('change', { bubbles: true })); return true; }],
+    ];
+    for (const [name, fn] of tries) {
+      let r; try { r = fn(); } catch (e) { r = 'hata:' + e.message; }
+      await sleep(300);
+      const ok = hasTxt(); log.push(name + ' → döndü=' + r + ' metin var=' + ok);
+      if (ok) return { fid: FID, how: name, log };
+    }
+    return { fid: FID, how: null, log };
+  }
+  // çerçeveler arası haberleşme: üst sayfa sorar, her çerçeve (iç içe dahil) kendi belgesi için cevaplar
+  window.addEventListener('message', async e => {
+    const m = e.data;
+    if (!m || typeof m !== 'object') return;
+    if (m.ebysx === 1 && !IS_TOP && e.source === window.parent) {
+      for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage(m, '*'); } catch (_) {} }
+      try {
+        if (m.t === 'probe') window.top.postMessage({ ebysx: 2, id: m.id, r: probeLocal() }, '*');
+        else if (m.t === 'insert' && m.fid === FID) window.top.postMessage({ ebysx: 2, id: m.id, r: await insertLocal(m) }, '*');
+      } catch (_) {}
+    }
+  });
+  if (!IS_TOP) return;
+  // ======== buradan sonrası sadece ana sayfada ========
+
+  const LS = 'ebysx_';
+  const get = (k, d) => localStorage.getItem(LS + k) ?? d;
+  const set = (k, v) => localStorage.setItem(LS + k, v);
+  const ALL = 'abcdefghijklmnopqrst'.split('');
+
+  const root = document.createElement('div');
+  root.id = 'ebysx-root';
+  root.innerHTML = `
+  <style>
+    #ebysx-btn{position:fixed;right:14px;bottom:14px;z-index:2147483647;background:#1565c0;color:#fff;border:0;border-radius:20px;padding:8px 14px;font:600 13px Arial;cursor:pointer;box-shadow:0 2px 8px #0005}
+    #ebysx-panel{position:fixed;right:14px;bottom:56px;z-index:2147483647;width:360px;max-height:80vh;overflow:auto;background:#fff;border:1px solid #1565c0;border-radius:8px;padding:10px;font:12px Arial;color:#222;box-shadow:0 4px 16px #0006;display:none}
+    #ebysx-panel label{display:block;margin:6px 0 2px;font-weight:600}
+    #ebysx-panel input[type=text],#ebysx-panel input[type=number]{width:100%;box-sizing:border-box;padding:4px;border:1px solid #999;border-radius:4px}
+    #ebysx-panel .row{display:flex;gap:6px}#ebysx-panel .row>div{flex:1}
+    .ebysx-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+    .ebysx-chip{border:1px solid #1565c0;border-radius:4px;padding:3px 8px;cursor:pointer;user-select:none;background:#fff;color:#1565c0}
+    .ebysx-chip.on{background:#1565c0;color:#fff}
+    #ebysx-panel button.act{margin-top:8px;margin-right:6px;padding:6px 10px;border:0;border-radius:4px;background:#2e7d32;color:#fff;cursor:pointer;font-weight:600}
+    #ebysx-panel button.act.b{background:#455a64}
+      #ebysx-panel h4{margin:10px 0 2px;padding-top:6px;border-top:1px solid #ddd;font:700 12px Arial;color:#1565c0}
+    .ebysx-list{max-height:140px;overflow:auto;border:1px solid #ccc;border-radius:4px;margin-top:4px;display:none}
+    .ebysx-list div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee}.ebysx-list div:hover{background:#e3f2fd}
+    .ebysx-sel{margin-top:3px;color:#2e7d32;font-weight:600}
+  </style>
+  <button id="ebysx-btn">📝 İfraz Doldur</button>
+  <div id="ebysx-panel">
+    <div class="row">
+      <div><label>Mahalle</label><input type="text" id="x-mah"></div>
+      <div><label>Ada (boşsa yazılmaz)</label><input type="text" id="x-ada"></div>
+      <div><label>Parsel</label><input type="text" id="x-par"></div>
+    </div>
+    <label>Konu</label><input type="text" id="x-konu">
+    <div class="row">
+      <div><label>Onay Makamı</label><input type="text" id="x-onay"></div>
+      <div><label>OLUR alanı</label><input type="text" id="x-olur"></div>
+    </div>
+    <label>Plan (metindeki plan ifadesi)</label><input type="text" id="x-plan">
+    <label>Alan (ör. kırsal yerleşme alanında)</label><input type="text" id="x-alan">
+    <label><input type="checkbox" id="x-cinsvar"> Cins değişikliği var</label>
+    <label>Yeni cins</label><input type="text" id="x-cins">
+    <div class="row">
+      <div><label>İfraz sayısı</label><input type="number" id="x-n" min="1" max="20" value="4"></div>
+    </div>
+    <div class="ebysx-chips" id="x-chips"></div>
+    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button>
+    <h4>Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace"></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button>
+    <h4>Standart Dosya Planı</h4>
+    <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
+    <div class="ebysx-list" id="x-dl"></div><div class="ebysx-sel" id="x-dsel"></div>
+    <h4>Rota</h4>
+    <div class="row"><div><input type="text" id="x-rq" placeholder="rota adı, örn. Encümen"></div><button class="act" id="x-rsec" style="margin:0">Seç</button><button class="act b" id="x-rlist" style="margin:0">Listele</button></div>
+    <div class="ebysx-list" id="x-rl"></div><div class="ebysx-sel" id="x-rsel"></div>
+    <h4>Ek</h4>
+    <input type="text" id="x-ek" value="1 adet dosya">
+    <button class="act b" id="x-ekbtn">Fiziksel ek ekle</button>
+    <h4>&nbsp;</h4>
+    <button class="act" id="x-hepsi" style="background:#c62828">Hepsini doldur</button>
+  </div>`;
+  document.body.appendChild(root);
+  const $ = id => root.querySelector('#' + id);
+
+  // kayıtlı varsayılanlar
+  $('x-konu').value = get('konu', 'İmar Uygulaması');
+  $('x-onay').value = get('onay', "BELEDİYE BAŞKANLIĞI'NA");
+  $('x-olur').value = get('olur', 'ENCÜMENE');
+  $('x-plan').value = get('plan', 'Bursa 2020 yılı 1/100.000 ölçekli Çevre Düzeni Planında ‘6.2.2. Kırsal Yerleşme Alanı’');
+  $('x-alan').value = get('alan', 'kırsal yerleşme alanında');
+  $('x-cins').value = get('cins', '');
+  $('x-mah').value = get('mah', '');
+
+  let sel = new Set();
+  function drawChips() {
+    $('x-chips').innerHTML = '';
+    ALL.forEach(h => {
+      const c = document.createElement('span');
+      c.className = 'ebysx-chip' + (sel.has(h) ? ' on' : '');
+      c.textContent = h;
+      c.onclick = () => { sel.has(h) ? sel.delete(h) : sel.add(h); $('x-n').value = sel.size; drawChips(); };
+      $('x-chips').appendChild(c);
+    });
+  }
+  function resetFromN() {
+    const n = Math.max(1, Math.min(20, +$('x-n').value || 1));
+    sel = new Set(ALL.slice(0, n)); drawChips();
+  }
+  $('x-n').oninput = resetFromN; resetFromN();
+
+  $('ebysx-btn').onclick = () => { const p = $('ebysx-panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
+  // panele tıklayınca editördeki imleç kaybolmasın
+  root.querySelector('#ebysx-panel').addEventListener('mousedown', e => {
+    if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault();
+  });
+
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function harfler() {
+    const l = ALL.filter(h => sel.has(h)).map(h => `"${h}"`);
+    if (l.length === 1) return l[0];
+    return l.slice(0, -1).join(', ') + ' ve ' + l[l.length - 1];
+  }
+  function buildHtml() {
+    const M = $('x-mah').value.trim(), A = $('x-ada').value.trim(), P = $('x-par').value.trim();
+    const plan = $('x-plan').value.trim(), alan = $('x-alan').value.trim(), cins = $('x-cins').value.trim();
+    const cinsVar = $('x-cinsvar').checked && cins;
+    const n = sel.size;
+    const ap = (A ? `${A} ada ` : '') + `${P} nolu parsel`;
+    const ifraz = `${harfler()} parseller olmak üzere ${n} parçaya ifraz`;
+    const islem = cinsVar
+      ? `"${cins}" olarak cinsinin değiştirilmesi, cins değişikliğinin ardından ifraz edilerek ${ifraz} edilmesi`
+      : `${ifraz} edilmesi`;
+    const islem2 = cinsVar
+      ? `"${cins}" olarak cinsinin değiştirilmesi, cins değişikliğinin ardından ifraz edilerek ${ifraz} edilmesinde`
+      : `${ifraz} edilmesinde`;
+    const p1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${ap}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümlerine göre ${islem} talep edilmektedir.`;
+    const p2 = `İlçenin ${M} Mahallesi ${ap} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ${islem2} sakınca bulunmamaktadır.`;
+    const p3 = `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`;
+    return [p1, p2, p3].map(esc).join('<br>');
+  }
+
+  function saveDefaults() {
+    set('konu', $('x-konu').value); set('plan', $('x-plan').value); set('onay', $('x-onay').value); set('olur', $('x-olur').value);
+    set('alan', $('x-alan').value); set('cins', $('x-cins').value); set('mah', $('x-mah').value);
+  }
+  function setNative(el, v) {
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+    ['input', 'change'].forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
+  }
+  const KONU = /^konu\*?$/i;
+  function visible(el){ const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+  function konuInput() {
+    const ins = [...document.querySelectorAll('input,textarea')].filter(i => !root.contains(i) && !['hidden','checkbox','radio','button','file'].includes(i.type) && visible(i));
+    const attrs = i => [i.placeholder, i.getAttribute('aria-label'), i.name, i.id, i.getAttribute('formcontrolname'), i.getAttribute('ng-reflect-name'), i.getAttribute('data-placeholder')].filter(Boolean).map(x => x.trim());
+    let el = ins.find(i => attrs(i).some(x => KONU.test(x) || /^konu$|konu(_|-)?(adi|metni|text)?$/i.test(x)));
+    if (el) return el;
+    el = ins.find(i => (i.labels && [...i.labels].some(l => KONU.test(l.textContent.trim()))));
+    if (el) return el;
+    // yukarı çıkarak etiket ara
+    return ins.find(i => {
+      let p = i.parentElement;
+      for (let k = 0; k < 4 && p; k++, p = p.parentElement) {
+        const hit = [...p.querySelectorAll('label,span,div,mat-label')].some(n => n.children.length === 0 && KONU.test(n.textContent.trim()));
+        if (hit) return p.querySelectorAll('input,textarea').length <= 2;
+      }
+      return false;
+    });
+  }
+  function fillKonu() {
+    const el = konuInput();
+    if (!el) {
+      const d = [...document.querySelectorAll('input,textarea')].filter(i => !root.contains(i) && visible(i)).slice(0, 8)
+        .map(i => `<${i.tagName.toLowerCase()} type=${i.type} id=${i.id} name=${i.name} ph=${i.placeholder} cls=${(i.className||'').toString().slice(0,40)}>`).join('\n');
+      return alert('Konu alanı bulunamadı. Görünen alanlar:\n' + d);
+    }
+    setNative(el, $('x-konu').value); saveDefaults();
+  }
+  const inputsVisible = () => [...document.querySelectorAll('input,textarea')].filter(i => !root.contains(i) && !['hidden', 'checkbox', 'radio', 'button', 'file'].includes(i.type) && visible(i));
+  function inputByLabel(re) {
+    const ins = inputsVisible();
+    const attrs = i => [i.placeholder, i.getAttribute('aria-label'), i.name, i.id, i.getAttribute('formcontrolname'), i.getAttribute('ng-reflect-name'), i.getAttribute('data-placeholder')].filter(Boolean).map(x => x.trim());
+    let el = ins.find(i => attrs(i).some(x => re.test(x)));
+    if (el) return el;
+    el = ins.find(i => i.labels && [...i.labels].some(l => re.test(l.textContent.trim())));
+    if (el) return el;
+    return ins.find(i => {
+      let p = i.parentElement;
+      for (let k = 0; k < 4 && p; k++, p = p.parentElement) {
+        const hit = [...p.querySelectorAll('label,span,div,mat-label,legend')].some(n => n.children.length === 0 && re.test(n.textContent.trim()));
+        if (hit) return p.querySelectorAll('input,textarea').length <= 2;
+      }
+      return false;
+    });
+  }
+  function commitVal(el, v) { el.focus(); setNative(el, v); el.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', bubbles: true })); el.dispatchEvent(new Event('focusout', { bubbles: true })); }
+  function fillOnay() {
+    const a = inputByLabel(/^onay\s*makam/i);
+    if (!a) { dbg('ONAY: "Onay Makamı" alanı bulunamadı. Görünen alanlar: ' + inputsVisible().slice(0, 10).map(i => i.tagName + '#' + i.id + ' ph=' + i.placeholder + ' val=' + i.value.slice(0, 20)).join(' | ')); return false; }
+    commitVal(a, $('x-onay').value);
+    const ins = inputsVisible();
+    let b = ins.find(i => i !== a && /^olur$/i.test(i.value.trim())) || ins[ins.indexOf(a) + 1];
+    if (!b) { dbg('ONAY: yazıldı, ancak OLUR alanı bulunamadı'); saveDefaults(); return false; }
+    commitVal(b, $('x-olur').value);
+    dbg('ONAY: Onay Makamı="' + a.value + '" OLUR alanı="' + b.value + '"');
+    saveDefaults(); return true;
+  }
+  const getEditor = () => ({ best: getEd().best });   // yalnızca bu belge (sinyal amaçlı)
+  const pending = new Map();
+  window.addEventListener('message', e => { const m = e.data; if (m && typeof m === 'object' && m.ebysx === 2 && pending.has(m.id)) pending.get(m.id).push(m.r); });
+  async function rpc(msg, maxWait, until) {
+    const id = Math.random().toString(36).slice(2), bucket = []; pending.set(id, bucket);
+    for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage({ ebysx: 1, id, ...msg }, '*'); } catch (_) {} }
+    const t0 = Date.now();
+    while (Date.now() - t0 < maxWait && !(until && until(bucket))) await sleep(100);
+    pending.delete(id); return bucket;
+  }
+  async function probeAll() { const rs = await rpc({ t: 'probe' }, 700); rs.push(probeLocal()); return rs; }
+  const scoreOf = r => (r.ph ? 100 : 0) + (r.ready ? 50 : 0) + (r.cursor ? 20 : 0) + (r.len > 0 ? 10 : 0) + (r.editables.length ? 1 : 0);
+  // boş/gizli yardımcı çerçevelere yazma: yer tutucusu olan ya da şablon içeriği dolu çerçeve şart
+  const pickFrame = rs => { const c = rs.filter(r => r.ph || (r.ready && r.len > 0)).sort((x, y) => scoreOf(y) - scoreOf(x)); return c[0] || null; };
+  function topDiag() {
+    const o = [], tag = e => e.tagName + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0].slice(0, 18) : '') + (e.shadowRoot ? '{shadow}' : '');
+    const fr = [...document.querySelectorAll('iframe,frame,embed,object')];
+    o.push('TEŞHİS: çerçeve elemanı=' + fr.length);
+    fr.slice(0, 12).forEach(f => { const r = f.getBoundingClientRect(); let acc = 'kapalı'; try { acc = f.contentDocument ? 'erişilebilir' : 'null'; } catch (e) {} o.push('  ' + tag(f) + ' src=' + (f.getAttribute('src') || '').slice(0, 70) + ' srcdoc=' + !!f.getAttribute('srcdoc') + ' sandbox=' + f.getAttribute('sandbox') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' belge=' + acc); });
+    [[.56, .2], [.56, .31], [.55, .42], [.45, .6]].forEach(([fx, fy]) => { const x = innerWidth * fx, y = innerHeight * fy; o.push('  NOKTA(' + Math.round(x) + ',' + Math.round(y) + ')=' + document.elementsFromPoint(x, y).filter(e => !root.contains(e)).slice(0, 6).map(tag).join(' < ')); });
+    const all = deepEls(document);
+    o.push('  [contenteditable] öğe=' + document.querySelectorAll('[contenteditable]').length + ' canvas=' + document.querySelectorAll('canvas').length + ' özel etiketler=' + [...new Set(all.filter(e => e.tagName.includes('-')).map(e => e.tagName.toLowerCase()))].slice(0, 14).join(','));
+    [/MUSTAFAKEMAL/, /Metni buraya/, /İlgi sayılı|Uygun görüşle/].forEach(re => { const n = findTextNode(re); o.push('  ' + re + ' = ' + (n ? chainOf(n.parentElement, null) : 'bu belgede yok')); });
+    return o.join('\n');
+  }
+  const frameLine = r => 'FRAME ' + (r.top ? 'TOP' : 'iç') + ' ' + r.fid + ' ' + r.url + ' ' + r.vw + 'x' + r.vh + ' editables=[' + r.editables.join(',') + '] len=' + r.len + ' ph=' + r.ph + ' hazır=' + r.ready + ' metinVar=' + r.hasText + ' imleç=' + r.cursor + (r.phChain ? ' yerTutucu=' + r.phChain : '');
+  async function fillMetin(auto, retry) {
+    const html = buildHtml(), plain = html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+    let frames = await probeAll(), best = pickFrame(frames);
+    if (auto && !retry) {           // şablon yüklenip durulana kadar bekle
+      const t0 = Date.now(); let last = '', stable = 0;
+      while (Date.now() - t0 < 12000) {
+        frames = await probeAll(); best = pickFrame(frames);
+        const sig = best ? best.fid + ':' + best.len : '';
+        if (best && best.ready && sig === last) { if (++stable >= 2) break; } else stable = 0;
+        last = sig; await sleep(300);
+      }
+    }
+    dbg('METİN ' + (retry ? '(2. deneme) ' : '') + 'otomatik=' + !!auto + '\n' + frames.map(frameLine).join('\n'));
+    saveDefaults();
+    let res = null;
+    if (!best) { dbg('METİN: hiçbir çerçevede yer tutucu / dolu şablon bulunamadı (boş-gizli çerçevelere yazılmadı)\n' + topDiag()); }
+    else if (best.fid === FID) res = await insertLocal({ html, plain, auto });
+    else res = (await rpc({ t: 'insert', fid: best.fid, html, plain, auto }, 8000, b => b.length))[0] || null;
+    if (res) dbg('METİN ' + res.log.join('\n') + '\nSONUÇ=' + (res.how || 'EKLENEMEDİ') + ' (çerçeve ' + res.fid + ')');
+    if (!res || !res.how) { try { await navigator.clipboard.writeText(plain); dbg('Metin panoya kopyalandı: editörde yer tutucuya tıklayıp Ctrl+V yapın'); } catch (e) { dbg('Pano da yazılamadı'); } return; }
+    if (auto && !retry) {
+      await sleep(1800);            // şablon sonradan yenilenip metni silmiş mi?
+      if (!(await probeAll()).some(r => r.hasText)) { dbg('METİN: ekleme sonrası editör sıfırlandı, yeniden deneniyor'); await fillMetin(true, true); }
+    }
+  }
+  const clk = el => {
+    const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+    [['pointerdown', 1], ['mousedown', 1], ['pointerup', 0], ['mouseup', 0], ['click', 0]].forEach(([t, b]) => {
+      const C = t.startsWith('pointer') ? PointerEvent : MouseEvent;
+      el.dispatchEvent(new C(t, { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons: b, detail: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+    });
+  };
+  const findText = re => {
+    const norm = n => n.textContent.replace(/\s+/g, ' ').trim();
+    const c = [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && visible(n) && re.test(norm(n)));
+    return c.find(n => ![...n.children].some(ch => c.includes(ch)));
+  };
+  const findLeaf = re => [...document.querySelectorAll('body *')].find(n => !root.contains(n) && n.children.length === 0 && re.test((n.textContent || '').trim()) && visible(n));
+  const findPH = re => [...document.querySelectorAll('input')].find(i => !root.contains(i) && re.test((i.placeholder || '').trim()) && visible(i));
+  const LBL = { dosya: /^Standart Dosya Planı\*?$/i, rota: /^Rota Seçiniz\*?$/i };
+  const OPT = '.dx-popup-wrapper .dx-list-item,.dx-overlay-wrapper .dx-list-item,.dx-overlay-wrapper .dx-treeview-item,.dx-overlay-wrapper tr.dx-row[role=row] ,[role=option],mat-option,.ng-option,.select2-results__option,.dropdown-menu li,.dropdown-menu .dropdown-item,.p-dropdown-item,.v-list-item,ul[role=listbox] li,.k-item,.ui-select-choices-row,.MuiAutocomplete-option,.el-select-dropdown__item,.choices__item--choice';
+
+  const LOOSE = { dosya: /standart\s+dosya\s+plan/i, rota: /rota\s+se(ç|c)iniz/i };
+  function ownText(n) { return [...n.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('').trim(); }
+  function looseFind(re) {
+    return [...document.querySelectorAll('body *')].find(n => {
+      if (root.contains(n) || !visible(n)) return false;
+      const c = [ownText(n), ...n.getAttributeNames().map(a => n.getAttribute(a))].filter(x => x && x.length < 80);
+      return c.some(x => re.test(x));
+    });
+  }
+  function dxHost(kind) {
+    const lf = looseFind(LOOSE[kind]);
+    if (lf) {
+      let p = lf;
+      for (let k = 0; k < 7 && p; k++, p = p.parentElement) {
+        const c = p.matches('.dx-texteditor') ? p : p.querySelector('.dx-texteditor');
+        if (c) return c;
+      }
+      p = lf;
+      for (let k = 0; k < 5 && p; k++, p = p.parentElement) {
+        const c = p.querySelector('input,[role=combobox],select');
+        if (c && visible(c)) return c;
+      }
+      return lf;
+    }
+    return dxHost0(kind);
+  }
+  function dxHost0(kind) {
+    const re = LBL[kind];
+    const alt = kind === 'rota' ? /^Rota Seçimi\*?$/i : re;
+    // DevExtreme placeholder: data-dx_placeholder özelliği
+    const ph = [...document.querySelectorAll('[data-dx_placeholder]')].find(n => !root.contains(n) && (re.test(n.getAttribute('data-dx_placeholder').trim()) || alt.test(n.getAttribute('data-dx_placeholder').trim())));
+    if (ph) return ph.closest('.dx-texteditor') || ph;
+    const inp = findPH(re) || findPH(alt);
+    if (inp) return inp.closest('.dx-texteditor') || inp;
+    const leaf = findLeaf(re) || findLeaf(alt);
+    if (!leaf) return null;
+    let p = leaf;
+    for (let k = 0; k < 5 && p; k++, p = p.parentElement) {
+      const c = p.querySelector('.dx-texteditor,input,[role=combobox],select,.ng-select-container,.select2-selection');
+      if (c && visible(c)) return c.closest('.dx-texteditor') || c;
+    }
+    return leaf;
+  }
+  async function closePopup() {
+    const host = window.__ebysxHost, inp = host && host.querySelector('input');
+    const key = t => new KeyboardEvent(t, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true });
+    (inp || document).dispatchEvent(key('keydown')); (inp || document).dispatchEvent(key('keyup'));
+    await sleep(300);
+    if (listOptions().length) { const b = host && host.querySelector('.dx-dropdowneditor-button'); if (b) { clk(b); await sleep(300); } }
+    if (listOptions().length) {
+      const sh = [...document.querySelectorAll('.dx-overlay-shader')].find(visible);
+      const cb = [...document.querySelectorAll('.dx-overlay-wrapper .dx-closebutton,.dx-overlay-wrapper [aria-label=Kapat],.dx-overlay-wrapper [title=Kapat]')].find(visible);
+      if (cb) clk(cb); else if (sh) clk(sh); else clk(document.body);
+      await sleep(300);
+    }
+  }
+  // Seçenek öğesine tıkla: önce asıl metin düğümü (Angular (click) iç öğede olabilir), sonra dıştakiler
+  let lastClick = '';
+  async function clickOpt(o, code) {
+    const el = o.el, noBtn = n => !n.closest('button,.favori');
+    const leaves = [...el.querySelectorAll('*')].filter(n => n.children.length === 0 && noBtn(n) && visible(n) && (n.textContent || '').trim());
+    const cand = [...new Set([el.querySelector('.sdpAdi'), leaves.find(n => code && n.textContent.includes(code)), el.querySelector('.dx-treeview-item-content'), el].filter(Boolean))];
+    const node = el.closest('.dx-treeview-node') || el;
+    const hostInfo = () => { const h = window.__ebysxHost; return h ? [...h.querySelectorAll('input')].map(i => i.value).join(',') + '#' + h.textContent.trim().length : ''; };
+    const ovl = () => [...document.querySelectorAll('.dx-overlay-wrapper')].reduce((a, w) => a + w.outerHTML.length, 0);
+    const sig = () => [node.className, el.className, node.getAttribute('aria-selected'), hostInfo(), treeItems().length, (getEditor().best || { len: -1 }).len, ovl()].join(' | ');
+    lastClick = 'ÖNCE=' + sig();
+    // ÖNEMLİ: her hedefe TEK tıklama. Seçim açılıp kapanabilir (toggle) olduğundan, etki görülünce durulur.
+    for (const c of cand) {
+      const before = sig();
+      clk(c); await sleep(1000);
+      const after = sig();
+      const tag = c.tagName + '.' + String(c.className).slice(0, 20);
+      lastClick += '\nHEDEF=' + tag + '\nSONRA=' + after;
+      if (after !== before) return tag;
+    }
+    return null;
+  }
+  async function openField(kind) {
+    const host = dxHost(kind);
+    if (!host) return null;
+    if (listOptions().length) { if (window.__ebysxHost === host) return host; await closePopup(); }
+    const btn = host.querySelector('.dx-dropdowneditor-button,.dx-dropdowneditor-icon');
+    const inp = host.querySelector('input.dx-texteditor-input');
+    if (inp) inp.focus();
+    clk(btn || host);
+    await sleep(700);
+    host.__ebysx = inp || host;
+    window.__ebysxHost = host;
+    return host;
+  }
+  async function typeSearch(q) {
+    if (!q) return;
+    const host = window.__ebysxHost;
+    let a = document.activeElement;
+    if (!(a && !root.contains(a) && /INPUT|TEXTAREA/.test(a.tagName))) {
+      a = [...document.querySelectorAll('.dx-overlay-wrapper input.dx-texteditor-input')].find(visible)
+        || (host && host.querySelector('input.dx-texteditor-input'));
+    }
+    if (!a) return;
+    a.focus();
+    const proto = a.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(a, q);
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    a.dispatchEvent(new KeyboardEvent('keyup', { key: q.slice(-1), bubbles: true }));
+    await sleep(1000);
+  }
+
+  const treeItems = () => [...document.querySelectorAll('.dx-overlay-wrapper .dx-treeview-item')].filter(visible);
+  const toggleOf = it => it.querySelector('.dx-treeview-toggle-item-visibility') || (() => { const n = it.closest('.dx-treeview-node'); return n && [...n.children].find(c => c.classList.contains('dx-treeview-toggle-item-visibility')); })();
+  const isOpen = t => t.classList.contains('dx-treeview-toggle-item-visibility-opened');
+  async function expandPath(code) {
+    const major = parseInt(code, 10), parts = code.split('.').filter(Boolean);
+    const pres = parts.map((_, i) => parts.slice(0, i + 1).join('.'));
+    const res = pres.map(p => new RegExp('(^|[^\\d.])' + p.replace(/\./g, '\\.') + '(?!\\d|\\.\\d)'));
+    const rel = t => {
+      const m = t.match(/\((\d+)\s*-\s*(\d+)\)/);
+      if (m && +m[1] <= major && major <= +m[2]) return true;
+      return res.some(r => r.test(t));
+    };
+    for (let r = 0; r < 8; r++) {
+      const tg = treeItems().filter(it => rel(it.textContent.trim())).map(it => toggleOf(it)).filter(t => t && !isOpen(t));
+      if (!tg.length) break;
+      tg.forEach(clk); await sleep(800);
+    }
+  }
+  async function expandAll() {
+    for (let r = 0; r < 4; r++) {
+      const tg = treeItems().map(toggleOf).filter(t => t && !isOpen(t)).slice(0, 40);
+      if (!tg.length) break;
+      tg.forEach(clk); await sleep(700);
+    }
+  }
+  function listOptions() {
+    const seen = new Set(), out = [];
+    document.querySelectorAll(OPT).forEach(el => {
+      if (root.contains(el) || !visible(el)) return;
+      const text = el.textContent.replace(/\s+/g, ' ').trim();
+      if (text && !seen.has(text)) { seen.add(text); out.push({ el, text }); }
+    });
+    return out;
+  }
+  const dbg = m => { $('x-dbg').value += (($('x-dbg').value ? '\n=====\n' : '') + m); };
+  async function listInto(kind, q, box) {
+    dbg('çalışıyor...');
+    const t = await openField(kind);
+    const pops = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-popup-wrapper,.dx-dropdowneditor-overlay')];
+    dbg('KIND=' + kind + '\nHOST=' + (t ? t.outerHTML.slice(0, 500) : 'YOK') + '\nPOPUP SAYISI=' + pops.length + '\nPOPUP=' + pops.map(w => w.outerHTML.slice(0, 700)).join('\n---\n') + '\nOPSIYON=' + listOptions().length + '\nFRAME=' + document.querySelectorAll('iframe').length + (t ? '' : '\nADAYLAR=' + [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && visible(n) && n.textContent.trim().length < 60 && /dosya|plan|rota/i.test(ownText(n))).slice(0, 12).map(n => n.tagName + '.' + String(n.className).slice(0, 40) + ' "' + ownText(n) + '"').join(' | ')));
+    if (!t) return alert('Alan bulunamadı: ' + (kind === 'dosya' ? 'Standart Dosya Planı' : 'Rota Seçimi'));
+    await typeSearch(q);
+    if (/^[\d.]+$/.test(q)) await expandPath(q); else await expandAll();
+    let opts = listOptions();
+    if (q) { const f = opts.filter(o => o.text.toLowerCase().includes(q.toLowerCase())); if (f.length) opts = f; }
+    box.innerHTML = ''; box.style.display = 'block';
+    if (!opts.length) {
+      box.innerHTML = '<div>Seçenek bulunamadı</div>';
+      const d = document.activeElement;
+      console.log('EBYSX popup:', [...document.querySelectorAll('.dx-overlay-wrapper')].map(w => w.outerHTML.slice(0, 600)).join('\n---\n') || 'popup yok');
+      return;
+    }
+    opts.slice(0, 60).forEach(o => {
+      const d = document.createElement('div'); d.textContent = o.text;
+      d.onclick = async () => { const ok = await selectText(kind, o.text); if (ok) { set('sel_' + kind, o.text); showSel(kind); box.style.display = 'none'; } else alert('Seçilemedi'); };
+      box.appendChild(d);
+    });
+  }
+  async function selectText(kind, text) {
+    const find = os => os.find(o => o.text === text) || os.find(o => o.text.includes(text) || text.includes(o.text));
+    const code = ((text.match(/^[\d.]+/) || [''])[0]).replace(/\.$/, '');
+    const t = await openField(kind); if (!t) return false;
+    if (code) { await typeSearch(code); await expandPath(code); } else await typeSearch(text.slice(0, 20));
+    let o = find(listOptions());
+    if (!o) { await expandAll(); o = find(listOptions()); }
+    if (!o) return false;
+    o.el.scrollIntoView({ block: 'nearest' });
+    return !!(await clickOpt(o, code));
+  }
+  function showSel(kind) { $(kind === 'dosya' ? 'x-dsel' : 'x-rsel').textContent = get('sel_' + kind, '') ? 'Kayıtlı: ' + get('sel_' + kind, '') : ''; }
+  showSel('dosya'); showSel('rota');
+
+  async function addEk() {
+    const re = /^Ekler\s*\(\d+\)$/;
+    let leaf = findText(re);
+    if (!leaf) {
+      const h = findText(/^Ekler\s*ve\s*İlgiler$/i);
+      if (h) { clk(h); await sleep(1000); leaf = findText(re); }
+    }
+    if (!leaf) {
+      const c = [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && /ekler/i.test(n.textContent) && n.textContent.trim().length < 40 && n.children.length < 3).slice(0, 10).map(n => n.tagName + '.' + String(n.className).slice(0, 25) + ' vis=' + visible(n) + ' "' + n.textContent.trim().replace(/\s+/g, ' ') + '"');
+      return dbg('EKLER bulunamadı. ADAYLAR=' + c.join(' | '));
+    }
+    let p = leaf, btn = null;
+    for (let k = 0; k < 6 && p && !btn; k++, p = p.parentElement)
+      btn = [...p.querySelectorAll('button,a,[role=button]')].find(b => visible(b) && !b.textContent.trim());
+    if (!btn) return dbg('Ekler yanındaki 3 nokta düğmesi bulunamadı');
+    clk(btn); await sleep(600);
+    const it = findText(/^Fiziksel\s*Ek/i);
+    if (!it) return dbg('"Fiziksel Ek" menü öğesi bulunamadı (3 nokta: ' + btn.outerHTML.slice(0, 200) + ')');
+    clk(it); await sleep(900);
+    const ins = [...document.querySelectorAll('input')].filter(i => !root.contains(i) && visible(i) && (leaf.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const target = ins.find(i => i.value === '') || ins[0];
+    if (!target) return dbg('Ek açıklama kutusu bulunamadı');
+    setNative(target, $('x-ek').value); saveDefaults();
+  }
+
+  async function metinKonu() { await fillMetin(false); await sleep(300); fillKonu(); }
+  $('x-metin').onclick = metinKonu;
+  $('x-onaybtn').onclick = () => { $('x-dbg').value = ''; fillOnay(); };
+  $('x-dlist').onclick = () => listInto('dosya', $('x-dq').value.trim(), $('x-dl'));
+  $('x-rlist').onclick = () => listInto('rota', $('x-rq').value.trim(), $('x-rl'));
+  $('x-ekbtn').onclick = addEk;
+  async function pickRota(q) {
+    const t = await openField('rota'); if (!t) { dbg('Rota alanı bulunamadı'); return false; }
+    await sleep(900);
+    const norm = x => x.replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr'), nq = norm(q);
+    const vis = () => [...document.querySelectorAll('input')].filter(i => !root.contains(i) && visible(i));
+    let inp = null;
+    const sel = vis().find(i => /rota adlar/i.test(i.value));
+    if (sel) { let p = sel; for (let k = 0; k < 6 && p && !inp; k++, p = p.parentElement) inp = [...p.querySelectorAll('input')].find(i => i !== sel && visible(i) && i.type !== 'checkbox' && !/rota adlar|tüm rota/i.test(i.value)); }
+    const ae = document.activeElement;
+    if (!inp && ae && !root.contains(ae) && ae.tagName === 'INPUT') inp = ae;
+    if (inp) {
+      inp.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, q);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new KeyboardEvent('keyup', { key: 'n', bubbles: true }));
+      await sleep(1200);
+    }
+    const cands = [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && n.tagName !== 'INPUT' && visible(n) && n.children.length === 0 && norm(n.textContent) === nq);
+    const near = [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent).includes(nq)).slice(0, 8).map(n => n.tagName + '.' + String(n.className).slice(0, 30) + ' "' + n.textContent.trim().slice(0, 40) + '"');
+    dbg('ROTA q=' + q + '\nARAMA KUTUSU=' + (inp ? 'bulundu' : 'YOK') + '\nTAM EŞLEŞEN=' + cands.length + '\nYAKINLAR=' + near.join(' | ') + (cands.length ? '\nHTML=' + cands[cands.length - 1].parentElement.outerHTML.slice(0, 400) : ''));
+    if (!cands.length) return false;
+    const c = cands[cands.length - 1];
+    for (const el of [c, c.parentElement, c.parentElement && c.parentElement.parentElement]) {
+      if (!el) continue;
+      clk(el); await sleep(900);
+      if (inp ? !document.contains(inp) || !visible(inp) : true) break;
+    }
+    $('x-dbg').value += '\nTIKLAMA SONRASI arama kutusu görünür=' + (inp ? visible(inp) : 'yok');
+    return true;
+  }
+  async function pick(kind, q) {
+    q = q.trim(); if (!q) return false;
+    if (kind === 'rota') return pickRota(q);
+    const isCode = /^[\d.]+$/.test(q);
+    const re = isCode ? new RegExp('(^|[^\\d.])' + q.replace(/\./g, '\\.') + '(?!\\d|\\.\\d)') : null;
+    const find = os => os.find(o => isCode ? re.test(o.text) : o.text.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr')));
+    const t = await openField(kind); if (!t) return false;
+    if (isCode) await expandPath(q); else if (!find(listOptions())) await typeSearch(q);
+    let o = find(listOptions());
+    if (!o) { await expandAll(); o = find(listOptions()); }
+    const all = listOptions();
+    dbg('PICK ' + kind + ' q=' + q + '\nSEÇENEK SAYISI=' + all.length + '\nİLK 12=' + all.slice(0, 12).map(x => x.text.slice(0, 70)).join(' | ') + '\nEŞLEŞEN=' + (o ? o.text.slice(0, 100) + '\nHTML=' + o.el.outerHTML.slice(0, 500) : 'YOK') + '\nAĞAÇ ÖĞE=' + treeItems().length + ' TOGGLE=' + document.querySelectorAll('.dx-overlay-wrapper .dx-treeview-toggle-item-visibility').length + (o ? '' : '\nHOST=' + (window.__ebysxHost ? window.__ebysxHost.outerHTML.slice(0, 400) : 'YOK') + '\nAKTİF=' + (document.activeElement ? document.activeElement.outerHTML.slice(0, 200) : '') + '\nGÖRÜNÜR POPUPLAR=' + [...document.querySelectorAll('.dx-overlay-wrapper,.dx-popup-wrapper,[role=dialog],[role=listbox],.dx-dropdowneditor-overlay-flipped')].filter(visible).map(w => w.outerHTML.slice(0, 700)).join('\n---\n')));
+    if (!o) return false;
+    o.el.scrollIntoView({ block: 'nearest' });
+    const how = await clickOpt(o, isCode ? q : '');
+    const hv = (window.__ebysxHost && window.__ebysxHost.querySelector('input')) ? window.__ebysxHost.querySelector('input').value : '';
+    await closePopup();
+    $('x-dbg').value += '\n' + lastClick + '\nTIKLAMA YÖNTEMİ=' + (how || 'HİÇBİR ETKİ GÖRÜLMEDİ') + ' input.value=' + hv + ' popup(kapatma sonrası)=' + listOptions().length;
+    return !!how;
+  }
+  $('x-cp').onclick = () => { const t = $('x-dbg'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } };
+  $('x-clr').onclick = () => { $('x-dbg').value = ''; };
+  $('x-dq').value = get('dq', ''); $('x-rq').value = get('rq', '');
+  $('x-dq').oninput = () => set('dq', $('x-dq').value); $('x-rq').oninput = () => set('rq', $('x-rq').value);
+  $('x-dsec').onclick = async () => { if (!(await pick('dosya', $('x-dq').value))) alert('Dosya planı seçilemedi'); };
+  $('x-rsec').onclick = async () => { if (!(await pick('rota', $('x-rq').value))) alert('Rota seçilemedi'); };
+  $('x-hepsi').onclick = async () => {
+    $('x-dbg').value = '';
+    fillKonu(); await sleep(400);
+    if ($('x-dq').value.trim() && !(await pick('dosya', $('x-dq').value))) dbg('Dosya planı seçilemedi');
+    if ($('x-rq').value.trim() && !(await pick('rota', $('x-rq').value))) dbg('Rota seçilemedi');
+    await sleep(600);
+    fillOnay(); await sleep(800);
+    await addEk();
+    await sleep(600);
+    await fillMetin(true);      // içeride şablonun yenilenmesini bekler
+  };
+  // DevExtreme'in dışarı tıklayınca listeyi kapatmasını engelle
+  ['pointerdown','mousedown','pointerup','mouseup','touchstart','click'].forEach(t => root.addEventListener(t, e => e.stopPropagation()));
+})();
