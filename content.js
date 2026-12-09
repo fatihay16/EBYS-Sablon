@@ -500,6 +500,18 @@
     const pageEditorInfo = await inspectPageEditor();
     dbg('GÖRÜNÜR RICHEDIT METİN GİRİŞİ ' + (retry ? '(yeniden deneme) ' : '') +
       (pageEditorInfo ? ' | DevExpress sayfa bilgisi alındı' : ' | sayfa bilgisi alınamadı'));
+    if (pageEditorInfo && !pageEditorInfo.error) {
+      const candidates = pageEditorInfo.richCandidates || [];
+      dbg('RICHEDIT ADAYLARI=' + candidates.length + (candidates.length
+        ? '\\n' + candidates.slice(0, 8).map(x => 'YOL=' + x.path + ' SINIF=' + x.constructor +
+          ' AD=' + x.name + ' insertText=' + x.hasInsertText + ' insertHtml=' + x.hasInsertHtml +
+          ' focus=' + x.hasFocus + ' KOMUTLAR=[' + (x.commandKeys || []).join(',') + ']').join('\\n')
+        : '\\nAngular/DOM bağlamında doğrudan RichEdit komut nesnesi bulunamadı.'));
+      dbg('EDITÖR DÜĞÜMLERİ=' + (pageEditorInfo.nodes || []).map(x =>
+        x.tag + (x.id ? '#' + x.id : '') + '.' + (x.cls || '') +
+        ' ANGULAR=' + (Array.isArray(x.ngContext) ? 'slot:' + x.ngContext.length + ' [' + x.ngContext.slots.slice(0, 18).map(s => s.split(':')[0] + ':' + s.slice(s.indexOf(':') + 1, s.indexOf(' keys=') > -1 ? s.indexOf(' keys=') : undefined)).join(' | ') + ']' : String(x.ngContext).slice(0, 80))
+      ).join('\\n'));
+    } else if (pageEditorInfo && pageEditorInfo.error) dbg('EDITÖR İNCELEME HATASI=' + pageEditorInfo.error);
     saveDefaults();
     const res = await insertVisibleRichEdit(plain, html);
     dbg(res.log.join('\\n') + '\\nSONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
