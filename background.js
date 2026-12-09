@@ -77,6 +77,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }));
       const appScripts = performance.getEntriesByType('resource')
         .map(x=>x.name).filter(x=>/\\.js(?:[?#]|$)/i.test(x)).slice(-100);
+      // Angular bileşen bağlamlarından DevExpress RichEdit kontrolünü salt-okunur keşfet.
+      const richCandidates = [];
+      const seenObjects = new WeakSet();
+      const queue = [];
+      for (const el of [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')].slice(0,20)) {
+        queue.push({ value: safe(() => el.__ngContext__), path: el.tagName + (el.id ? '#' + el.id : '') + '.' + (typeof el.className === 'string' ? el.className.split(' ')[0] : '') + '.__ngContext__', depth: 0 });
+        for (const key of Object.getOwnPropertyNames(el).filter(k => /component|editor|rich|control|instance|view/i.test(k)).slice(0,30)) {
+          queue.push({ value: safe(() => el[key]), path: el.tagName + '.' + key, depth: 0 });
+        }
+      }
+      while (queue.length && seenObjects.size < 1800) {
+        const item = queue.shift(), value = item.value;
+        if (!value || (typeof value !== 'object' && typeof value !== 'function') || seenObjects.has(value) || item.depth > 5) continue;
+        seenObjects.add(value);
+        const cmds = safe(() => value.commands);
+        const insert = safe(() => cmds && cmds.insertText);
+        const insertHtml = safe(() => cmds && cmds.insertHtml);
+        if (insert && typeof insert.execute === 'function' || insertHtml && typeof insertHtml.execute === 'function') {
+          richCandidates.push({
+            path: item.path, constructor: safe(() => value.constructor && value.constructor.name),
+            name: safe(() => value.name || value.namePrefix || (value.GetName && value.GetName())),
+            hasInsertText: !!(insert && typeof insert.execute === 'function'),
+            hasInsertHtml: !!(insertHtml && typeof insertHtml.execute === 'function'),
+            hasFocus: typeof safe(() => value.Focus) === 'function',
+            keys: names(value).slice(0,80),
+            commandKeys: names(cmds).slice(0,100),
+            document: summarize(safe(() => value.document)),
+            selection: summarize(safe(() => value.selection))
+          });
+        }
+        if (item.depth === 5) continue;
+        const keys = names(value).filter(k => /^(?:0|[1-9]\\d*)$/.test(k) || /editor|rich|dxre|control|instance|component|view|document|command|service|selection|model|widget|_.*|.*Editor.*/i.test(k)).slice(0,100);
+        for (const key of keys) {
+          const child = safe(() => value[key]);
+          if (child && (typeof child === 'object' || typeof child === 'function'))
+            queue.push({ value: child, path: item.path + '.' + key, depth: item.depth + 1 });
+        }
+      }
       const result = {
         href: location.href,
         richEditPrototype: prototypeChain(richClass && richClass.prototype),
@@ -94,6 +132,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         resources,
         scripts: [...document.scripts].map(s=>s.src).filter(Boolean).filter(s=>/rich|edit|dxre|devexpress/i.test(s)).slice(0,40),
         nodes: [...document.querySelectorAll('editor-giden-evrak-v2,.dxreControl,.dxreView,.dxrePages,.dxreInputTarget')].slice(0,12).map(inspectNode),
+        richCandidates,
         customElementNames: (() => { const ctor = customElements.get('editor-giden-evrak-v2'); return ctor ? [{name:'editor-giden-evrak-v2',proto:protoNames(ctor.prototype),keys:names(ctor.prototype)}] : []; })()
       };
       return result;
