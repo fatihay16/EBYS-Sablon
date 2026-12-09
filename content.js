@@ -81,12 +81,48 @@
   });
   function probeLocal() {
     const { best, all } = getEd(), tn = findTextNode(PH_RE), sl = getSelection();
-    const ready = !!(tn || (best && (findWrapper(best.root, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(best.root))));
+    const ready = !!(tn || (best && (findWrapper(best.root, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(best.root))) || (best && sl && sl.rangeCount && best.root.contains(sl.anchorNode)));
     return { fid: FID, top: IS_TOP, url: location.href.slice(0, 70), vw: innerWidth, vh: innerHeight,
       editables: all.map(x => x.root.tagName + '.' + String(x.root.className).slice(0, 16) + ':' + x.len),
       len: best ? best.len : -1, ph: !!tn, phChain: tn ? chainOf(tn.parentElement, null) : '', ready,
       hasText: !!(best && /İlgi sayılı dilekçe ile/.test(best.root.textContent)) || !!(document.body && /İlgi sayılı dilekçe ile/.test(document.body.textContent)),
       cursor: !!(best && sl && sl.rangeCount && best.root.contains(sl.anchorNode)), saved: !!window.__ebysxRange };
+  }
+  // DevExpress RichEdit (dxreControl) için gerçek editör komutunu bul.
+  function richEditInstances() {
+    const out = [], seen = new Set();
+    const add = x => { if (x && !seen.has(x)) { seen.add(x); out.push(x); } };
+    const wins = [window];
+    try { if (window.parent && window.parent !== window) wins.push(window.parent); } catch (_) {}
+    try { if (window.top && !wins.includes(window.top)) wins.push(window.top); } catch (_) {}
+    for (const w of wins) {
+      try {
+        const c = w.ASPxClientControl && w.ASPxClientControl.GetControlCollection && w.ASPxClientControl.GetControlCollection();
+        if (c) {
+          if (typeof c.GetControls === 'function') c.GetControls().forEach(add);
+          if (typeof c.GetByName === 'function') {
+            for (const n of Object.keys(w).filter(k => /rich|edit|dxre/i.test(k))) { try { add(c.GetByName(n)); } catch (_) {} }
+          }
+        }
+        for (const k of Object.keys(w)) {
+          if (!/rich|edit|dxre/i.test(k)) continue;
+          try { const v = w[k]; if (v && typeof v === 'object') add(v); } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+  function insertViaRichEdit(text) {
+    for (const ed of richEditInstances()) {
+      try {
+        const cmd = ed.commands && ed.commands.insertText;
+        if (cmd && typeof cmd.execute === 'function') { cmd.execute(text); return 'commands.insertText'; }
+        if (ed.commands && ed.commands.pasteFromClipboard && typeof ed.commands.pasteFromClipboard.execute === 'function') {
+          ed.commands.pasteFromClipboard.execute(); return 'commands.pasteFromClipboard';
+        }
+      } catch (_) {}
+    }
+    return null;
   }
   async function insertLocal(m) {
     const { html, plain, auto } = m, log = [];
@@ -97,6 +133,12 @@
     const wrapFound = ed ? (findWrapper(rt, /İlgi sayılı dilekçe|Metni buraya yazınız/) || findBracket(rt)) : null;
     const wrap = wrapFound || (hold && rt.contains(hold) ? hold : rt);
     const hasTxt = () => /İlgi sayılı dilekçe ile/.test(rt.textContent);
+    // EBYS'nin dxreControl alanı görünür sayfayı canvas olarak, klavye hedefini 0x0 iframe olarak tutabilir.
+    // Bu durumda DOM'a HTML basmak yerine DevExpress RichEdit komutunu kullan.
+    if (ed && ed.root.tagName === 'BODY' && sl().rangeCount && rt.contains(sl().anchorNode)) {
+      const via = insertViaRichEdit(plain);
+      if (via) return { fid: FID, how: via, log: ['DevExpress RichEdit komutu çağrıldı; gizli klavye iframe hedefi kullanıldı'] };
+    }
     const sl = () => getSelection();
     const selectNode = node => { const r = document.createRange(); r.selectNodeContents(node); if (node === rt && rt.textContent.trim()) r.collapse(false); sl().removeAllRanges(); sl().addRange(r); };
     log.push('KÖK=' + chainOf(rt, null).slice(0, 80) + ' | YER TUTUCU=' + (tn ? chainOf(tn.parentElement, rt) : 'yok') + ' | BÖLGE=' + chainOf(wrap, rt));
