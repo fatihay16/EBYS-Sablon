@@ -4,6 +4,34 @@
   if (window.__ebysxLoaded) return; window.__ebysxLoaded = true;
   const FID = Math.random().toString(36).slice(2, 8);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // Sayfanın kendi JavaScript dünyasındaki DevExpress nesnelerini teşhis etmek için köprü.
+  const PAGE_BRIDGE = 'ebysx-page-' + FID;
+  if (IS_TOP) {
+    const bridgeScript = document.createElement('script');
+    bridgeScript.src = chrome.runtime.getURL('page_bridge.js');
+    bridgeScript.dataset.channel = PAGE_BRIDGE;
+    (document.head || document.documentElement).appendChild(bridgeScript);
+  }
+  function inspectPageEditor() {
+    if (!IS_TOP) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const id = PAGE_BRIDGE + '-' + Date.now();
+      let done = false;
+      const finish = value => {
+        if (done) return; done = true;
+        window.removeEventListener('message', onMessage);
+        clearTimeout(timer); resolve(value);
+      };
+      const onMessage = e => {
+        const d = e.data;
+        if (e.source === window && d && d.__ebysxPageBridge === PAGE_BRIDGE && d.id === id)
+          finish(d.result);
+      };
+      const timer = setTimeout(() => finish(null), 3000);
+      window.addEventListener('message', onMessage);
+      window.postMessage({ __ebysxPageBridge: PAGE_BRIDGE, id, type: 'inspect' }, '*');
+    });
+  }
 
   // ======== Editör bulma / yazma: HER çerçevede çalışır (iç içe ve farklı kaynaklı iframe'ler için) ========
   const PH_RE = /Metni buraya yaz/i;
@@ -412,6 +440,8 @@
         last = sig; await sleep(300);
       }
     }
+    const pageEditorInfo = await inspectPageEditor();
+    dbg('SAYFA DÜNYASI DEVEXPRESS=' + (pageEditorInfo ? JSON.stringify(pageEditorInfo) : 'erişilemedi / nesne bulunamadı'));
     dbg('METİN ' + (retry ? '(2. deneme) ' : '') + 'otomatik=' + !!auto + '\n' + frames.map(frameLine).join('\n'));
     saveDefaults();
     let res = null;
