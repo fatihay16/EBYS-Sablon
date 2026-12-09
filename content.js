@@ -151,6 +151,9 @@
     const tries = [
       ['insertHTML(bölge)', () => { selectNode(wrap); return document.execCommand('insertHTML', false, html); }],
       ['insertHTML(yer tutucu metni)', () => { if (!tn) return false; const r = document.createRange(); r.selectNodeContents(tn); sl().removeAllRanges(); sl().addRange(r); return document.execCommand('insertHTML', false, html); }],
+      // dxreInputTarget iframe'inin BODY alanı 0x0 olsa da RichEdit'in klavye hedefidir.
+      // HTML komutu etkisiz kalırsa seçili imlece düz metin komutunu da uygula.
+      ['insertText(klavye hedefi)', () => { selectNode(wrap); return document.execCommand('insertText', false, plain); }],
       ['paste olayı', () => { selectNode(wrap); const dt = new DataTransfer(); dt.setData('text/html', html); dt.setData('text/plain', plain); const tgt = (wrap.closest && wrap.closest('[contenteditable=true]')) || rt; const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); tgt.dispatchEvent(ev); return ev.defaultPrevented; }],
       ['doğrudan DOM', () => { const t = (hold && hold !== rt) ? hold : (wrap !== rt ? wrap : null); if (!t) return false; t.innerHTML = html; t.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })); rt.dispatchEvent(new Event('change', { bubbles: true })); return true; }],
     ];
