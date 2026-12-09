@@ -257,7 +257,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
             const match = /\[\s*\]/.exec(found.value);
             if (!match) {
-              attempts.push('Belgede [ ] yer tutucusu bulunamadı; metin uzunluğu=' + found.value.length);
+              const compact = found.value.replace(/\s+/g, ' ').trim();
+              const bracketHints = [...found.value.matchAll(/[\[\]［］【】]/g)]
+                .slice(0, 12)
+                .map(m => ({ at: m.index, char: m[0], around: found.value.slice(Math.max(0, m.index - 35), Math.min(found.value.length, m.index + 55)).replace(/\s+/g, ' ') }));
+              const docInfo = {
+                editorClass: safe(() => ed.constructor && ed.constructor.name),
+                editorKeys: safe(() => Object.getOwnPropertyNames(ed).slice(0, 45)),
+                documentClass: safe(() => doc && doc.constructor && doc.constructor.name),
+                documentKeys: safe(() => Object.getOwnPropertyNames(doc).slice(0, 45)),
+                subDocumentClass: safe(() => found.sub && found.sub.constructor && found.sub.constructor.name),
+                subDocumentKeys: safe(() => Object.getOwnPropertyNames(found.sub).slice(0, 45)),
+                textStart: compact.slice(0, 180),
+                textEnd: compact.slice(-260),
+                bracketHints
+              };
+              attempts.push('Belgede [ ] yer tutucusu bulunamadı; metin uzunluğu=' + found.value.length + '; tanı=' + JSON.stringify(docInfo));
               continue;
             }
 
