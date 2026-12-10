@@ -211,6 +211,13 @@
   const get = (k, d) => localStorage.getItem(LS + k) ?? d;
   const set = (k, v) => localStorage.setItem(LS + k, v);
   const ALL = 'abcdefghijklmnopqrst'.split('');
+  // ŞABLONLAR: yeni senaryo eklemek için buraya bir kayıt + buildHtml içinde bir dal ekleyin.
+  const SABLONLAR = [
+    { id: 'ifraz', ad: 'KYA içi ifraz', ac: 'Tek parselin ifrazı (a, b, c, d ...)', n: 4 },
+    { id: 'tevhitifraz', ad: 'KYA içi tevhit + ifraz', ac: 'Parseller önce tevhit edilir ("a" parsel), sonra "a" parsel ifraz edilir (b, c, d ...)', n: 3 },
+  ];
+  let CUR = null;                                  // seçili şablon id'si; null = liste görünür
+  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : ALL);   // tevhitte oluşan parsel "a", ifraz parçaları b'den başlar
 
   const root = document.createElement('div');
   root.id = 'ebysx-root';
@@ -230,14 +237,23 @@
     .ebysx-list{max-height:140px;overflow:auto;border:1px solid #ccc;border-radius:4px;margin-top:4px;display:none}
     .ebysx-list div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee}.ebysx-list div:hover{background:#e3f2fd}
     .ebysx-sel{margin-top:3px;color:#2e7d32;font-weight:600}
+    .ebysx-card{border:1px solid #1565c0;border-radius:6px;padding:8px 10px;margin:6px 0;cursor:pointer;background:#f5f9ff}
+    .ebysx-card:hover{background:#e3f2fd}.ebysx-card b{display:block;color:#1565c0;font-size:13px}.ebysx-card span{color:#555}
   </style>
   <button id="ebysx-btn">📝 İfraz Doldur</button>
   <div id="ebysx-panel">
+   <div id="x-home">
+    <div style="font:700 13px Arial;color:#1565c0;margin-bottom:4px">Şablon seçin</div>
+    <div id="x-cards"></div>
+   </div>
+   <div id="x-form" style="display:none">
+    <div class="row" style="align-items:center"><button class="act b" id="x-back" style="margin:0;flex:0 0 auto">← Şablonlar</button><div id="x-tname" style="font-weight:700;color:#1565c0"></div></div>
     <div class="row">
       <div><label>Mahalle</label><input type="text" id="x-mah"></div>
       <div><label>Ada (boşsa yazılmaz)</label><input type="text" id="x-ada"></div>
-      <div><label>Parsel</label><input type="text" id="x-par"></div>
+      <div class="t-ifraz"><label>Parsel</label><input type="text" id="x-par"></div>
     </div>
+    <div class="t-tevhit" style="display:none"><label>Tevhit edilecek parseller (virgülle: 1206, 1207)</label><input type="text" id="x-pars"></div>
     <label>Konu</label><input type="text" id="x-konu">
     <div class="row">
       <div><label>Onay Makamı</label><input type="text" id="x-onay"></div>
@@ -251,7 +267,7 @@
       <div><label>İfraz sayısı</label><input type="number" id="x-n" min="1" max="20" value="4"></div>
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
-    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button>
+    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
     <h4>Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace"></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button>
     <h4>Standart Dosya Planı</h4>
     <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
@@ -264,6 +280,7 @@
     <button class="act b" id="x-ekbtn">Fiziksel ek ekle</button>
     <h4>&nbsp;</h4>
     <button class="act" id="x-hepsi" style="background:#c62828">Hepsini doldur</button>
+   </div>
   </div>`;
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
@@ -280,7 +297,7 @@
   let sel = new Set();
   function drawChips() {
     $('x-chips').innerHTML = '';
-    ALL.forEach(h => {
+    LET().forEach(h => {
       const c = document.createElement('span');
       c.className = 'ebysx-chip' + (sel.has(h) ? ' on' : '');
       c.textContent = h;
@@ -289,8 +306,8 @@
     });
   }
   function resetFromN() {
-    const n = Math.max(1, Math.min(20, +$('x-n').value || 1));
-    sel = new Set(ALL.slice(0, n)); drawChips();
+    const n = Math.max(1, Math.min(LET().length, +$('x-n').value || 1));
+    sel = new Set(LET().slice(0, n)); drawChips();
   }
   $('x-n').oninput = resetFromN; resetFromN();
 
@@ -302,15 +319,32 @@
 
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   function harfler() {
-    const l = ALL.filter(h => sel.has(h)).map(h => `"${h}"`);
+    const l = LET().filter(h => sel.has(h)).map(h => `"${h}"`);
     if (l.length === 1) return l[0];
     return l.slice(0, -1).join(', ') + ' ve ' + l[l.length - 1];
   }
+  // "1206, 1207  1208" -> ['1206','1207','1208']
+  const sirala = a => a.slice().sort((x, y) => (parseFloat(x) - parseFloat(y)) || x.localeCompare(y, 'tr'));
+  const parselListesi = () => sirala(($('x-pars').value || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => x && !/^ve$/i.test(x)));
+  const joinVe = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' ve ' + a[a.length - 1];
+  const enKucukParsel = () => parselListesi()[0] || '';
   function buildHtml() {
     const M = $('x-mah').value.trim(), A = $('x-ada').value.trim(), P = $('x-par').value.trim();
     const plan = $('x-plan').value.trim(), alan = $('x-alan').value.trim(), cins = $('x-cins').value.trim();
     const cinsVar = $('x-cinsvar').checked && cins;
     const n = sel.size;
+    if (CUR === 'tevhitifraz') {
+      const liste = joinVe(parselListesi());
+      const apT = (A ? `${A} ada ` : '') + `${liste} nolu parseller`;
+      const ifrazT = `"a" parsel ifraz edilerek ${harfler()} parseller olmak üzere ${n} parçaya değiştirilmesi`;
+      const isT = son => (cinsVar
+        ? `tevhit edilerek "a" parsel oluşturulması, "a" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${ifrazT}`
+        : `tevhit edilerek "a" parsel oluşturulması, ${ifrazT}`) + son;
+      const t1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apT}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği ${isT('')} talep edilmektedir.`;
+      const t2 = `İlçenin ${M} Mahallesi ${apT} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ${isT('nde')} sakınca bulunmamaktadır.`;
+      const t3 = `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`;
+      return [t1, t2, t3].map(esc).join('<br>');
+    }
     const ap = (A ? `${A} ada ` : '') + `${P} nolu parsel`;
     const ifraz = `${harfler()} parseller olmak üzere ${n} parçaya ifraz`;
     const islem = cinsVar
@@ -328,6 +362,7 @@
   function saveDefaults() {
     set('konu', $('x-konu').value); set('plan', $('x-plan').value); set('onay', $('x-onay').value); set('olur', $('x-olur').value);
     set('alan', $('x-alan').value); set('cins', $('x-cins').value); set('mah', $('x-mah').value);
+    if (CUR) set('n_' + CUR, $('x-n').value);
   }
   function setNative(el, v) {
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -832,6 +867,84 @@
   $('x-dq').oninput = () => set('dq', $('x-dq').value); $('x-rq').oninput = () => set('rq', $('x-rq').value);
   $('x-dsec').onclick = async () => { if (!(await pick('dosya', $('x-dq').value))) alert('Dosya planı seçilemedi'); };
   $('x-rsec').onclick = async () => { if (!(await pick('rota', $('x-rq').value))) alert('Rota seçilemedi'); };
+  // ---- Şablon listesi ----
+  function showHome() { CUR = null; $('x-form').style.display = 'none'; $('x-home').style.display = 'block'; }
+  function applyTemplate(id) {
+    const t = SABLONLAR.find(x => x.id === id); if (!t) return;
+    CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
+    $('x-tname').textContent = t.ad;
+    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id === 'ifraz' ? '' : 'none'; });
+    root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
+    $('x-n').max = LET().length; $('x-n').value = get('n_' + id, t.n); resetFromN();
+  }
+  SABLONLAR.forEach(t => {
+    const d = document.createElement('div'); d.className = 'ebysx-card'; d.innerHTML = '<b></b><span></span>';
+    d.firstChild.textContent = t.ad; d.lastChild.textContent = t.ac; d.onclick = () => applyTemplate(t.id);
+    $('x-cards').appendChild(d);
+  });
+  $('x-back').onclick = showHome;
+  $('x-prevbtn').onclick = () => { $('x-dbg').value = ''; dbg(buildHtml().split('<br>').join('\n\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&')); };
+
+  // ---- Soldaki Evrak / Tebligat / Mahkeme kutusu: Evrak-Ada ve Evrak-Parsel ----
+  const EVRAK_ADA = /^evrak[\s_-]*ada\*?$/i, EVRAK_PAR = /^evrak[\s_-]*parsel\*?$/i;
+  const keyEsc = t => new KeyboardEvent(t, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true });
+  // "Ek Üst Veriler" bölümü kapalıysa aç (açıkken tıklamak kapatır, o yüzden önce kutunun görünürlüğüne bak)
+  const tagboxlar = () => [...document.querySelectorAll('.dx-tagbox')].filter(n => !root.contains(n) && visible(n));
+  const UVT = /üst\s*veri\s*tipi/i;
+  async function openUstVeriler() {
+    if (looseFind(UVT)) return true;                   // "Üst Veri Tipi" zaten görünüyor = bölüm açık
+    const h = findText(/^Ek\s*Üst\s*Veriler$/i);
+    if (!h) { dbg('EVRAK: "Ek Üst Veriler" başlığı bulunamadı'); return false; }
+    const before = tagboxlar().length;
+    h.scrollIntoView({ block: 'center' });
+    clk(h.closest('button,.accordion-button,[role=button]') || h);
+    for (let i = 0; i < 12 && !(looseFind(UVT) || tagboxlar().length > before); i++) await sleep(300);
+    return !!looseFind(UVT) || tagboxlar().length > 0;
+  }
+  async function ensureEvrakTag() {
+    if (inputByLabel(EVRAK_ADA)) return true;          // "Evrak" zaten seçili; tekrar tıklamak seçimi kaldırır
+    if (!(await openUstVeriler())) return false;
+    await sleep(400);
+    // "Üst Veri Tipi" kutusunu önce seç; olmazsa diğer tagbox'ları dene
+    const etiket = looseFind(UVT);
+    const yakin = tb => { let p = tb; for (let k = 0; k < 6 && p; k++, p = p.parentElement) if (etiket && p.contains(etiket)) return true; return false; };
+    const tbs = tagboxlar().sort((x, y) => (yakin(y) ? 1 : 0) - (yakin(x) ? 1 : 0));
+    dbg('EVRAK: Üst Veri Tipi kutusu aranıyor; tagbox sayısı=' + tbs.length + ' | etiket=' + (etiket ? 'bulundu' : 'yok'));
+    const tx = i => i.textContent.replace(/\s+/g, ' ').trim();
+    for (const tb of tbs) {
+      const inp = tb.querySelector('input.dx-texteditor-input');
+      tb.scrollIntoView({ block: 'center' }); await sleep(250);
+      if (inp) inp.focus();
+      // TagBox kökü değil, alanın iç kabı tıklanınca açılır
+      clk(tb.querySelector('.dx-texteditor-input-container') || inp || tb);
+      await sleep(800);
+      const items = [...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].filter(visible);
+      const ev = items.find(i => /^evrak$/i.test(tx(i)));
+      if (ev && items.some(i => /^tebligat$/i.test(tx(i)))) {
+        if (!/dx-list-item-selected|dx-state-selected/.test(ev.className)) { clk(ev.querySelector('.dx-list-item-content') || ev); await sleep(900); }
+        (inp || document).dispatchEvent(keyEsc('keydown')); (inp || document).dispatchEvent(keyEsc('keyup')); await sleep(400);
+        if ([...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].some(visible)) { clk(document.body); await sleep(300); }
+        for (let i = 0; i < 12 && !inputByLabel(EVRAK_ADA); i++) await sleep(300);
+        return !!inputByLabel(EVRAK_ADA);
+      }
+      (inp || document).dispatchEvent(keyEsc('keydown')); await sleep(300);   // bu tagbox değil, kapat
+    }
+    return false;
+  }
+  async function fillEvrak() {
+    const first = v => (v.split(/[,;\s]+/).filter(Boolean)[0]) || '';
+    const ada = first($('x-ada').value) || '0';                                  // ada boşsa/yoksa "0"
+    const par = CUR === 'tevhitifraz' ? enKucukParsel() : first($('x-par').value);   // tevhitte en küçük nolu parsel
+    if (!par) return dbg('EVRAK: parsel boş, Evrak-Ada/Parsel doldurulmadı');
+    if (!(await ensureEvrakTag())) return dbg('EVRAK: "Evrak" seçilemedi ya da Evrak-Ada alanı çıkmadı');
+    let a = null, p = null;
+    for (let i = 0; i < 10 && !(a && p); i++) { a = inputByLabel(EVRAK_ADA); p = inputByLabel(EVRAK_PAR); if (!(a && p)) await sleep(300); }
+    if (!a || !p) return dbg('EVRAK: Evrak-Ada/Evrak-Parsel kutuları bulunamadı');
+    commitVal(a, ada); commitVal(p, par);
+    dbg('EVRAK: Evrak-Ada="' + a.value + '" Evrak-Parsel="' + p.value + '"');
+  }
+  $('x-evrakbtn').onclick = () => { $('x-dbg').value = ''; fillEvrak(); };
+
   $('x-hepsi').onclick = async () => {
     $('x-dbg').value = '';
     fillKonu(); await sleep(400);
@@ -839,6 +952,7 @@
     if ($('x-rq').value.trim() && !(await pick('rota', $('x-rq').value))) dbg('Rota seçilemedi');
     await sleep(600);
     fillOnay(); await sleep(800);
+    await fillEvrak(); await sleep(500);
     await addEk();
     await sleep(600);
     await fillMetin(true);      // içeride şablonun yenilenmesini bekler
