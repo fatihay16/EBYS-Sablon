@@ -331,12 +331,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     ed.beginUpdate();
                     publicUpdateStarted = true;
                   }
-                  // Şablondaki yer tutucu ' Metni buraya yazınız...' başında boşlukla başlıyor; izinli aralığın
-                  // başlangıç işareti '[' bu boşluğun üzerine çiziliyor. Boşluk silinince '[' görünmez oluyor.
-                  const oldResultText = safe(() => found.sub.getText(publicResultInterval)) || '';
-                  const leadSpace = (/^[ \t\u00a0]+/.exec(oldResultText) || [' '])[0];
+                  const IvCtor = publicResultInterval.constructor;
+                  const fieldStart = safe(() => publicBodyField.interval && publicBodyField.interval.start);
                   found.sub.deleteText(publicResultInterval);
-                  found.sub.insertText(publicResultStart, leadSpace + cleanPlain);
+                  found.sub.insertText(publicResultStart, cleanPlain);
+                  // İzinli aralığın başlangıç işareti '[' alanın gizli başlangıç karakterine denk geliyor ve
+                  // çizilecek görünür kutu bulamıyor. Aralığın başına görünür bir boşluk koyunca '[' çiziliyor
+                  // (elle boşluk basınca olan şey de bu). Boşluk alanın DIŞINDA, izinli aralığın İÇİNDE kalır.
+                  if (Number.isFinite(fieldStart)) {
+                    const prevCh = fieldStart > 0 ? (safe(() => found.sub.getText(new IvCtor(fieldStart - 1, 1))) || '') : '';
+                    if (prevCh !== ' ') found.sub.insertText(fieldStart, ' ');
+                  }
                   if (publicUpdateStarted && typeof ed.endUpdate === 'function') {
                     ed.endUpdate();
                     publicUpdateStarted = false;
