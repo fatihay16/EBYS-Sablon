@@ -902,46 +902,100 @@
     return !!looseFind(UVT) || tagboxlar().length > 0;
   }
   async function ensureEvrakTag() {
-    if (inputByLabel(EVRAK_ADA)) return true;          // "Evrak" zaten seçili; tekrar tıklamak seçimi kaldırır
-    if (!(await openUstVeriler())) return false;
-    await sleep(400);
-    // "Üst Veri Tipi" kutusunu önce seç; olmazsa diğer tagbox'ları dene
-    const etiket = looseFind(UVT);
-    const yakin = tb => { let p = tb; for (let k = 0; k < 6 && p; k++, p = p.parentElement) if (etiket && p.contains(etiket)) return true; return false; };
-    const tbs = tagboxlar().sort((x, y) => (yakin(y) ? 1 : 0) - (yakin(x) ? 1 : 0));
-    dbg('EVRAK: Üst Veri Tipi kutusu aranıyor; tagbox sayısı=' + tbs.length + ' | etiket=' + (etiket ? 'bulundu' : 'yok'));
-    const tx = i => i.textContent.replace(/\s+/g, ' ').trim();
-    for (const tb of tbs) {
-      const inp = tb.querySelector('input.dx-texteditor-input');
-      tb.scrollIntoView({ block: 'center' }); await sleep(250);
-      if (inp) inp.focus();
-      // TagBox kökü değil, alanın iç kabı tıklanınca açılır
-      clk(tb.querySelector('.dx-texteditor-input-container') || inp || tb);
-      await sleep(800);
-      const items = [...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].filter(visible);
-      const ev = items.find(i => /^evrak$/i.test(tx(i)));
-      if (ev && items.some(i => /^tebligat$/i.test(tx(i)))) {
-        if (!/dx-list-item-selected|dx-state-selected/.test(ev.className)) { clk(ev.querySelector('.dx-list-item-content') || ev); await sleep(900); }
-        (inp || document).dispatchEvent(keyEsc('keydown')); (inp || document).dispatchEvent(keyEsc('keyup')); await sleep(400);
-        if ([...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].some(visible)) { clk(document.body); await sleep(300); }
-        for (let i = 0; i < 12 && !inputByLabel(EVRAK_ADA); i++) await sleep(300);
-        return !!inputByLabel(EVRAK_ADA);
-      }
-      (inp || document).dispatchEvent(keyEsc('keydown')); await sleep(300);   // bu tagbox değil, kapat
+    // Evrak alanları görünüyorsa tür zaten seçilmiştir; tekrar tıklayıp seçimi kaldırma.
+    if (inputByLabel(EVRAK_ADA) && inputByLabel(EVRAK_PAR)) return true;
+    if (!(await openUstVeriler())) {
+      dbg('EVRAK: "Ek Üst Veriler" bölümü açılamadı veya "Üst Veri Tipi" etiketi bulunamadı');
+      return false;
     }
+    await sleep(350);
+    const etiket = looseFind(UVT);
+    if (!etiket) {
+      dbg('EVRAK: "Üst Veri Tipi" alan etiketi bulunamadı');
+      return false;
+    }
+
+    // Yalnızca Üst Veri Tipi etiketine ait TagBox'ı hedefle; diğer üst veri kutularını kurcalama.
+    let hedef = null;
+    for (let p = etiket; p && !hedef; p = p.parentElement) {
+      if (p.matches && p.matches('.dx-tagbox')) hedef = p;
+      else if (p.querySelector) {
+        const aday = p.querySelector('.dx-tagbox');
+        if (aday && p.contains(etiket)) hedef = aday;
+      }
+      if (p === document.body) break;
+    }
+    if (!hedef) {
+      const tbs = tagboxlar();
+      const yakinlik = tb => {
+        let p = etiket;
+        for (let d = 0; p && d < 9; d++, p = p.parentElement) if (p === tb || p.contains(tb)) return d;
+        p = tb;
+        for (let d = 0; p && d < 9; d++, p = p.parentElement) if (p === etiket || p.contains(etiket)) return d + 10;
+        return 999;
+      };
+      hedef = tbs.sort((x, y) => yakinlik(x) - yakinlik(y))[0] || null;
+      if (hedef && yakinlik(hedef) >= 999) hedef = null;
+    }
+    if (!hedef) {
+      dbg('EVRAK: "Üst Veri Tipi" alanına bağlı seçim kutusu bulunamadı; görünen TagBox=' + tagboxlar().length);
+      return false;
+    }
+
+    const inp = hedef.querySelector('input.dx-texteditor-input');
+    hedef.scrollIntoView({ block: 'center' });
+    await sleep(200);
+    if (inp) inp.focus();
+    clk(hedef.querySelector('.dx-texteditor-input-container') || inp || hedef);
+    await sleep(700);
+
+    const items = [...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].filter(visible);
+    const tx = i => i.textContent.replace(/\\s+/g, ' ').trim();
+    const ev = items.find(i => /^evrak$/i.test(tx(i)));
+    const digerleriVar = items.some(i => /^(tebligat|mahkeme)$/i.test(tx(i)));
+    if (!ev || !digerleriVar) {
+      (inp || document).dispatchEvent(keyEsc('keydown'));
+      (inp || document).dispatchEvent(keyEsc('keyup'));
+      dbg('EVRAK: Üst Veri Tipi seçeneklerinde Evrak bulunamadı; görünen seçenekler=' +
+        items.slice(0, 12).map(tx).join(' | '));
+      return false;
+    }
+
+    // Seçiliyse tekrar tıklama; değilse yalnızca Evrak seçeneğine tıkla.
+    if (!/dx-list-item-selected|dx-state-selected/.test(ev.className) &&
+        ev.getAttribute('aria-selected') !== 'true') {
+      clk(ev.querySelector('.dx-list-item-content') || ev);
+      await sleep(650);
+    }
+    (inp || document).dispatchEvent(keyEsc('keydown'));
+    (inp || document).dispatchEvent(keyEsc('keyup'));
+    for (let i = 0; i < 16; i++) {
+      if (inputByLabel(EVRAK_ADA) && inputByLabel(EVRAK_PAR)) return true;
+      await sleep(250);
+    }
+    dbg('EVRAK: "Evrak" seçildi ancak Evrak-Ada/Evrak-Parsel alanları açılmadı');
     return false;
   }
+  const enKucukDeger = v => sirala((v || '').split(/[,;\\s–—-]+/).map(x => x.trim()).filter(x => /^\\d+(?:\\.\\d+)?$/.test(x)))[0] || '';
   async function fillEvrak() {
-    const first = v => (v.split(/[,;\s]+/).filter(Boolean)[0]) || '';
-    const ada = first($('x-ada').value) || '0';                                  // ada boşsa/yoksa "0"
-    const par = CUR === 'tevhitifraz' ? enKucukParsel() : first($('x-par').value);   // tevhitte en küçük nolu parsel
-    if (!par) return dbg('EVRAK: parsel boş, Evrak-Ada/Parsel doldurulmadı');
-    if (!(await ensureEvrakTag())) return dbg('EVRAK: "Evrak" seçilemedi ya da Evrak-Ada alanı çıkmadı');
+    // Birden fazla değer yazılmışsa en küçük ada/parsel numarasını kullan.
+    const ada = enKucukDeger($('x-ada').value) || '0';
+    const par = CUR === 'tevhitifraz'
+      ? (enKucukParsel() || '')
+      : enKucukDeger($('x-par').value);
+    if (!par) return dbg('EVRAK: parsel boş; Evrak-Ada/Parsel doldurulmadı');
+    if (!(await ensureEvrakTag())) return;
     let a = null, p = null;
-    for (let i = 0; i < 10 && !(a && p); i++) { a = inputByLabel(EVRAK_ADA); p = inputByLabel(EVRAK_PAR); if (!(a && p)) await sleep(300); }
+    for (let i = 0; i < 16 && !(a && p); i++) {
+      a = inputByLabel(EVRAK_ADA);
+      p = inputByLabel(EVRAK_PAR);
+      if (!(a && p)) await sleep(250);
+    }
     if (!a || !p) return dbg('EVRAK: Evrak-Ada/Evrak-Parsel kutuları bulunamadı');
-    commitVal(a, ada); commitVal(p, par);
-    dbg('EVRAK: Evrak-Ada="' + a.value + '" Evrak-Parsel="' + p.value + '"');
+    commitVal(a, ada);
+    commitVal(p, par);
+    dbg('EVRAK: Ek Üst Veriler > Üst Veri Tipi > Evrak seçildi. Evrak-Ada="' +
+      a.value + '" Evrak-Parsel="' + p.value + '"');
   }
   $('x-evrakbtn').onclick = () => { $('x-dbg').value = ''; fillEvrak(); };
 
