@@ -942,23 +942,50 @@
       return false;
     }
 
-    const inp = hedef.querySelector('input.dx-texteditor-input');
+    const inp = hedef.querySelector('input.dx-texteditor-input,input,[role=combobox]');
     hedef.scrollIntoView({ block: 'center' });
-    await sleep(200);
+    await sleep(250);
     if (inp) inp.focus();
-    clk(hedef.querySelector('.dx-texteditor-input-container') || inp || hedef);
-    await sleep(700);
+    // DevExtreme/Angular sürümlerinde açma düğmesi ve popup sınıfları değişebiliyor.
+    const ac = hedef.querySelector('.dx-dropdowneditor-button,.dx-dropdowneditor-icon,[aria-label*="Aç"],[aria-label*="Open"]');
+    clk(ac || hedef.querySelector('.dx-texteditor-input-container') || inp || hedef);
+    await sleep(900);
 
-    const items = [...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].filter(visible);
-    const tx = i => i.textContent.replace(/\s+/g, ' ').trim();
-    const ev = items.find(i => /^evrak$/i.test(tx(i)));
-    const digerleriVar = items.some(i => /^(tebligat|mahkeme)$/i.test(tx(i)));
-    if (!ev || !digerleriVar) {
+    const tx = i => (i.textContent || '').replace(/\s+/g, ' ').trim();
+    const popupRoots = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-popup-wrapper,.dx-dropdowneditor-overlay,[role=listbox],.cdk-overlay-container,.dropdown-menu,.ng-dropdown-panel')].filter(visible);
+    const scope = popupRoots.length ? popupRoots : [document.body];
+    const adaylar = [];
+    const optionSelector = '.dx-list-item,.dx-item,[role=option],li,.dropdown-item,.ng-option,mat-option,.mat-option,.p-dropdown-item,.k-item';
+    for (const s of scope) {
+      for (const n of s.querySelectorAll(optionSelector)) if (visible(n) && /^evrak$/i.test(tx(n))) adaylar.push(n);
+      // Bazı sürümlerde seçenek metni özel bir kapsayıcıda bulunuyor.
+      for (const n of s.querySelectorAll('div,span,a')) {
+        if (!visible(n) || n.children.length > 2 || !/^evrak$/i.test(tx(n))) continue;
+        let p = n;
+        for (let k = 0; k < 4 && p && p !== s; k++, p = p.parentElement) {
+          if (p.matches(optionSelector)) { adaylar.push(p); break; }
+        }
+      }
+    }
+    const ev = [...new Set(adaylar)][0] || null;
+    const secenekMetinleri = [];
+    for (const s of scope) for (const n of s.querySelectorAll(optionSelector)) {
+      if (visible(n)) { const t = tx(n); if (t && t.length < 80 && !secenekMetinleri.includes(t)) secenekMetinleri.push(t); }
+    }
+    if (!ev) {
       (inp || document).dispatchEvent(keyEsc('keydown'));
       (inp || document).dispatchEvent(keyEsc('keyup'));
-      dbg('EVRAK: Üst Veri Tipi seçeneklerinde Evrak bulunamadı; görünen seçenekler=' +
-        items.slice(0, 12).map(tx).join(' | '));
+      const html = popupRoots.slice(0, 2).map(x => x.outerHTML.slice(0, 1100)).join(' || ');
+      dbg('EVRAK: açılır liste açıldı ancak "Evrak" seçeneği bulunamadı; seçenekler=' +
+        secenekMetinleri.slice(0, 16).join(' | ') + ' | popup=' + (html || 'popup kapsayıcısı bulunamadı'));
       return false;
+    }
+
+    // Seçiliyse tekrar tıklama; değilse yalnızca Evrak seçeneğine tıkla.
+    if (!/dx-list-item-selected|dx-state-selected|dx-state-active/.test(String(ev.className)) &&
+        ev.getAttribute('aria-selected') !== 'true') {
+      clk(ev.querySelector('.dx-list-item-content,.dx-item-content,[role=presentation]') || ev);
+      await sleep(700);
     }
 
     // Seçiliyse tekrar tıklama; değilse yalnızca Evrak seçeneğine tıkla.
