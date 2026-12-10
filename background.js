@@ -4,6 +4,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ ok: false, error: 'Sekme bilgisi alınamadı' });
     return;
   }
+  let senderHost = '';
+  try {
+    senderHost = new URL(sender.url || sender.tab.url || '').hostname;
+  } catch (_) {}
+  if (senderHost !== 'ebysweb.belediye.gov.tr') {
+    sendResponse({ ok: false, error: 'Bu eklenti yalnızca EBYS sitesinde çalışır.' });
+    return;
+  }
 
   const isInsert = message.type === 'EBYSX_INSERT_RICHEDIT';
   const plainText = message.plain || '';
