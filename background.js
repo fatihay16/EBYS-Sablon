@@ -224,10 +224,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (action === 'insert') {
         const expected = 'İlgi sayılı dilekçe ile';
         const attempts = [];
-        // ÖNEMLİ: DOCVARIABLE alanının sonucu TEK paragrafta kalmalı. '\n' (paragraf sonu) alanı
-        // birden çok paragrafa yayar ve kayıttan sonra alan kodu görünür/bozuk kalır.
-        // Satır sonu (\u000b = Shift+Enter, DOCX'te <w:br/>) alanı tek paragrafta tutar.
-        const cleanPlain = String(plain || '').replace(/\r\n/g, '\n').replace(/\n/g, '\u000b');
+        // PARAGRAF_MODU = true : her paragraf gerçek paragraf olur (paragraf başı girintisi + iki yana yaslı düzgün görünür).
+        //                        DOCVARIABLE alanının sonucu birden çok paragrafa yayılır (DX içinde sorunsuz, kaydet-aç denendi).
+        // PARAGRAF_MODU = false: tek paragraf + satır sonu (\u000b). Sunucu çok paragraflı alanı bozarsa buna dönün.
+        const PARAGRAF_MODU = true;
+        const cleanPlain = (() => { const t = String(plain || '').replace(/\r\n/g, '\n'); return PARAGRAF_MODU ? t : t.replace(/\n/g, '\u000b'); })();
         // Yazıdan sonra: alanın dışında kalan 'Metni buraya yazınız...' kalıntısını güvenle sil + yapı tanısı
         const ebysxAfter = (ed, sub, text) => {
           const vis = s => String(s).replace(/\r/g, '¶').replace(/\u000b/g, '↵').replace(/\t/g, '→');
@@ -342,6 +343,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     const prevCh = fieldStart > 0 ? (safe(() => found.sub.getText(new IvCtor(fieldStart - 1, 1))) || '') : '';
                     if (prevCh !== ' ') found.sub.insertText(fieldStart, ' ');
                   }
+                  // Metin paragraflarını iki yana yasla (alanın kapsadığı tüm paragraflar)
+                  try {
+                    const cnt = Number(found.sub.fields.count !== undefined ? found.sub.fields.count : found.sub.fields.length || 0);
+                    let liveField = null;
+                    for (let i = 0; i < cnt && !liveField; i++) {
+                      const f = found.sub.fields.getByIndex ? found.sub.fields.getByIndex(i) : found.sub.fields[i];
+                      if (f && /^\s*DOCVARIABLE\s+(["']?)metin\1\s*$/i.test(found.sub.getText(f.codeInterval))) liveField = f;
+                    }
+                    if (liveField && typeof found.sub.getParagraphProperties === 'function') {
+                      const AL = window.DevExpress && window.DevExpress.RichEdit && window.DevExpress.RichEdit.ParagraphAlignment;
+                      const props = found.sub.getParagraphProperties(liveField.interval);
+                      props.alignment = AL && AL.Justify !== undefined ? AL.Justify : 3;
+                      found.sub.setParagraphProperties(liveField.interval, props);
+                    }
+                  } catch (_) { /* hizalama başarısız olsa da metin yazılmış kalır */ }
                   if (publicUpdateStarted && typeof ed.endUpdate === 'function') {
                     ed.endUpdate();
                     publicUpdateStarted = false;
