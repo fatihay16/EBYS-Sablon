@@ -901,109 +901,81 @@
     for (let i = 0; i < 12 && !(looseFind(UVT) || tagboxlar().length > before); i++) await sleep(300);
     return !!looseFind(UVT) || tagboxlar().length > 0;
   }
+  // Ekranda açık kalmış açılır pencereleri (dosya planı / rota) kapat; Evrak kutusuyla karışmasınlar
+  async function acikPopuplariKapat() {
+    const acik = () => [...document.querySelectorAll('.dx-overlay-wrapper')].some(w => !root.contains(w) && visible(w));
+    for (let i = 0; i < 3 && acik(); i++) {
+      document.dispatchEvent(keyEsc('keydown')); document.dispatchEvent(keyEsc('keyup')); await sleep(250);
+      if (acik()) { clk(document.body); await sleep(300); }
+    }
+  }
+  const metinTx = n => (n.textContent || '').replace(/\s+/g, ' ').trim();
+  // Ekranda aynı anda görünen "Evrak" + "Tebligat" + "Mahkeme" seçenekleri = Üst Veri Tipi listesi. Başka hiçbir yerde bu üçlü yoktur.
+  function evrakListesi() {
+    const v = [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && visible(n) && n.children.length <= 2);
+    const teb = v.find(n => /^tebligat$/i.test(metinTx(n))), mah = v.find(n => /^mahkeme$/i.test(metinTx(n)));
+    if (!teb || !mah) return null;
+    const merkez = n => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const [tx, ty] = merkez(teb);
+    const adaylar = v.filter(n => /^evrak$/i.test(metinTx(n)) && !n.closest('.dx-tag,.dx-tag-content'))
+      .sort((x, y) => Math.hypot(merkez(x)[0] - tx, merkez(x)[1] - ty) - Math.hypot(merkez(y)[0] - tx, merkez(y)[1] - ty));
+    return adaylar[0] ? { evrak: adaylar[0], teb, mah } : null;
+  }
   async function ensureEvrakTag() {
     // Evrak alanları görünüyorsa tür zaten seçilmiştir; tekrar tıklayıp seçimi kaldırma.
     if (inputByLabel(EVRAK_ADA) && inputByLabel(EVRAK_PAR)) return true;
-    if (!(await openUstVeriler())) {
-      dbg('EVRAK: "Ek Üst Veriler" bölümü açılamadı veya "Üst Veri Tipi" etiketi bulunamadı');
-      return false;
-    }
-    await sleep(350);
-    const etiket = looseFind(UVT);
-    if (!etiket) {
-      dbg('EVRAK: "Üst Veri Tipi" alan etiketi bulunamadı');
-      return false;
-    }
-
-    // Etiketin bulunduğu en yakın form satırındaki kontrolü bul.
-    // Geniş üst kapsayıcıdan ilk .dx-tagbox'i almak, RichEdit araç çubuğundaki
-    // başka bir DevExpress açılır kutusuna tıklanmasına neden olabiliyordu.
-    const kontrolSecicisi = '.dx-tagbox,.dx-selectbox,.dx-dropdownbox,.dx-texteditor,[role="combobox"]';
-    const mesafe = (a, b) => {
-      const x = a.getBoundingClientRect(), y = b.getBoundingClientRect();
-      const ax = x.left + x.width / 2, ay = x.top + x.height / 2;
-      const bx = y.left + y.width / 2, by = y.top + y.height / 2;
-      return Math.hypot(ax - bx, ay - by);
-    };
-    let hedef = null, hedefMesafe = Infinity;
-    for (let p = etiket, derinlik = 0; p && derinlik < 8; p = p.parentElement, derinlik++) {
-      const adaylar = [...p.querySelectorAll(kontrolSecicisi)].filter(n =>
-        !root.contains(n) && visible(n) && !n.closest('.dxre,.dxreToolbar,.dxreToolbarWrapper')
-      );
-      const sirali = adaylar.map(n => ({ n, d: mesafe(etiket, n) })).sort((a, b) => a.d - b.d);
-      if (sirali.length && sirali[0].d < 500) {
-        hedef = sirali[0].n;
-        hedefMesafe = sirali[0].d;
-        break; // etikete en yakın kapsayıcı bulundu; daha geniş kapsayıcıya çıkma
+    await acikPopuplariKapat();
+    const secici = '.dx-tagbox,dx-tag-box,.dx-selectbox,.dx-dropdownbox,.dx-texteditor,[role="combobox"]';
+    const disla = '.dx-overlay-wrapper,.dx-popup-wrapper,.dxre,.dxreToolbar,.dxreToolbarWrapper,.dxrePages';
+    const kok = n => n.closest('.dx-tagbox') || n.closest('dx-tag-box') || n.closest('.dx-selectbox') || n.closest('.dx-dropdownbox') || n.closest('.dx-texteditor') || n;
+    const tagHazir = () => [...document.querySelectorAll('dx-tag-box,.dx-tagbox')].some(n => !root.contains(n) && visible(n) && !n.closest(disla) && n.querySelector('.dx-texteditor-input-container'));
+    const ad = n => n.tagName + '.' + String(n.className || '').split(' ')[0];
+    for (let deneme = 1; deneme <= 3; deneme++) {
+      if (!(await openUstVeriler())) {
+        dbg('EVRAK[' + deneme + ']: "Ek Üst Veriler" bölümü açılamadı veya "Üst Veri Tipi" etiketi bulunamadı');
+        await sleep(1200); continue;
       }
-      if (p === document.body) break;
-    }
-    if (!hedef) {
-      const ayrinti = [...document.querySelectorAll(kontrolSecicisi)]
-        .filter(n => !root.contains(n) && visible(n) && !n.closest('.dxre,.dxreToolbar,.dxreToolbarWrapper'))
-        .slice(0, 12)
-        .map(n => n.tagName + '.' + String(n.className || '').toString().split(' ')[0] +
-          ' "' + (n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 35) + '"')
-        .join(' | ');
-      dbg('EVRAK: "Üst Veri Tipi" etiketinin yakınında seçim kutusu bulunamadı. Kontroller=' + ayrinti);
-      return false;
-    }
-    dbg('EVRAK: Üst Veri Tipi kontrolü bulundu=' + hedef.tagName + '.' +
-      String(hedef.className || '').toString().split(' ')[0] + ' uzaklık=' + Math.round(hedefMesafe) + 'px');
-
-    const inp = hedef.querySelector('input.dx-texteditor-input,input,[role=combobox]');
-    hedef.scrollIntoView({ block: 'center' });
-    await sleep(250);
-    if (inp) inp.focus();
-    // DevExtreme/Angular sürümlerinde açma düğmesi ve popup sınıfları değişebiliyor.
-    const ac = hedef.querySelector('.dx-dropdowneditor-button,.dx-dropdowneditor-icon,[aria-label*="Aç"],[aria-label*="Open"]');
-    clk(ac || hedef.querySelector('.dx-texteditor-input-container') || inp || hedef);
-    await sleep(900);
-
-    const tx = i => (i.textContent || '').replace(/\s+/g, ' ').trim();
-    const popupRoots = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-popup-wrapper,.dx-dropdowneditor-overlay,[role=listbox],.cdk-overlay-container,.dropdown-menu,.ng-dropdown-panel')].filter(visible);
-    const scope = popupRoots.length ? popupRoots : [document.body];
-    const adaylar = [];
-    const optionSelector = '.dx-list-item,.dx-item,[role=option],li,.dropdown-item,.ng-option,mat-option,.mat-option,.p-dropdown-item,.k-item';
-    for (const s of scope) {
-      for (const n of s.querySelectorAll(optionSelector)) if (visible(n) && /^evrak$/i.test(tx(n))) adaylar.push(n);
-      // Bazı sürümlerde seçenek metni özel bir kapsayıcıda bulunuyor.
-      for (const n of s.querySelectorAll('div,span,a')) {
-        if (!visible(n) || n.children.length > 2 || !/^evrak$/i.test(tx(n))) continue;
-        let p = n;
-        for (let k = 0; k < 4 && p && p !== s; k++, p = p.parentElement) {
-          if (p.matches(optionSelector)) { adaylar.push(p); break; }
+      // Bölüm yeni açıldıysa DevExtreme kutusu birkaç yüz ms sonra çizilir; hazır olana kadar bekle (en çok 6 sn)
+      for (let i = 0; i < 24 && !tagHazir(); i++) await sleep(250);
+      await sleep(400);
+      const etiket = looseFind(UVT);
+      let adaylar = [...new Set([...document.querySelectorAll(secici)]
+        .filter(n => !root.contains(n) && visible(n) && !n.closest(disla)).map(kok))];
+      const merk = n => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      if (etiket) { const [ex, ey] = merk(etiket); adaylar.sort((x, y) => Math.hypot(...merk(x).map((v, i) => v - [ex, ey][i])) - Math.hypot(...merk(y).map((v, i) => v - [ex, ey][i]))); }
+      const tagFirst = n => (n.matches('dx-tag-box,.dx-tagbox') ? 0 : 1);
+      adaylar = adaylar.sort((x, y) => tagFirst(x) - tagFirst(y)).slice(0, 8);   // önce TagBox'lar, sonra yakınlık sırası
+      dbg('EVRAK[' + deneme + ']: aday kutu sayısı=' + adaylar.length + ' | tagbox hazır=' + tagHazir() + ' | etiket=' + (etiket ? 'bulundu' : 'yok') +
+        ' | adaylar=' + adaylar.map(n => ad(n) + '(' + Math.round(n.getBoundingClientRect().top) + ')').join(' | '));
+      for (const hedef of adaylar) {
+        const inp = hedef.querySelector('input.dx-texteditor-input,input,[role=combobox]') || (hedef.matches('input') ? hedef : null);
+        hedef.scrollIntoView({ block: 'center' }); await sleep(250);
+        if (inp) inp.focus();
+        const ac = hedef.querySelector('.dx-dropdowneditor-button,.dx-dropdowneditor-icon,[aria-label*="Aç"],[aria-label*="Open"]');
+        clk(ac || hedef.querySelector('.dx-texteditor-input-container') || inp || hedef);
+        let liste = null;
+        for (let i = 0; i < 12 && !liste; i++) { await sleep(250); liste = evrakListesi(); }   // liste en çok 3 sn içinde açılsın
+        if (!liste) {
+          (inp || document).dispatchEvent(keyEsc('keydown')); (inp || document).dispatchEvent(keyEsc('keyup'));
+          await sleep(300); await acikPopuplariKapat(); continue;
         }
+        dbg('EVRAK: Üst Veri Tipi kutusu bulundu=' + ad(hedef) + ' (Evrak/Tebligat/Mahkeme listesi göründü)');
+        const ev = liste.evrak, kap = ev.closest('.dx-list-item,.dx-item,[role=option],li') || ev;
+        const secili = /dx-list-item-selected|dx-state-selected|dx-state-active/.test(String(kap.className)) || kap.getAttribute('aria-selected') === 'true';
+        if (!secili) { clk(ev.closest('.dx-list-item-content') || ev); await sleep(800); }
+        (inp || document).dispatchEvent(keyEsc('keydown')); (inp || document).dispatchEvent(keyEsc('keyup')); await sleep(300);
+        await acikPopuplariKapat();
+        for (let i = 0; i < 16; i++) {
+          if (inputByLabel(EVRAK_ADA) && inputByLabel(EVRAK_PAR)) return true;
+          await sleep(250);
+        }
+        dbg('EVRAK: "Evrak" seçildi ancak Evrak-Ada/Evrak-Parsel alanları açılmadı');
+        return false;
       }
+      const gorunen = [...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].filter(visible).map(metinTx).slice(0, 8).join(' | ');
+      dbg('EVRAK[' + deneme + ']: hiçbir adayda Evrak/Tebligat/Mahkeme listesi açılmadı; görünen liste öğeleri=' + (gorunen || 'yok') + (deneme < 3 ? ' | yeniden deneniyor' : ''));
+      await sleep(1500);
     }
-    const ev = [...new Set(adaylar)][0] || null;
-    const secenekMetinleri = [];
-    for (const s of scope) for (const n of s.querySelectorAll(optionSelector)) {
-      if (visible(n)) { const t = tx(n); if (t && t.length < 80 && !secenekMetinleri.includes(t)) secenekMetinleri.push(t); }
-    }
-    if (!ev) {
-      (inp || document).dispatchEvent(keyEsc('keydown'));
-      (inp || document).dispatchEvent(keyEsc('keyup'));
-      const html = popupRoots.slice(0, 2).map(x => x.outerHTML.slice(0, 1100)).join(' || ');
-      dbg('EVRAK: açılır liste açıldı ancak "Evrak" seçeneği bulunamadı; seçenekler=' +
-        secenekMetinleri.slice(0, 16).join(' | ') + ' | popup=' + (html || 'popup kapsayıcısı bulunamadı'));
-      return false;
-    }
-
-    // Seçiliyse tekrar tıklama; değilse yalnızca Evrak seçeneğine tıkla.
-    if (!/dx-list-item-selected|dx-state-selected|dx-state-active/.test(String(ev.className)) &&
-        ev.getAttribute('aria-selected') !== 'true') {
-      clk(ev.querySelector('.dx-list-item-content,.dx-item-content,[role=presentation]') || ev);
-      await sleep(700);
-    }
-
-    (inp || document).dispatchEvent(keyEsc('keydown'));
-    (inp || document).dispatchEvent(keyEsc('keyup'));
-    for (let i = 0; i < 16; i++) {
-      if (inputByLabel(EVRAK_ADA) && inputByLabel(EVRAK_PAR)) return true;
-      await sleep(250);
-    }
-    dbg('EVRAK: "Evrak" seçildi ancak Evrak-Ada/Evrak-Parsel alanları açılmadı');
     return false;
   }
   const enKucukDeger = v => sirala((v || '').split(/[,;\s–—-]+/).map(x => x.trim()).filter(x => /^\d+(?:\.\d+)?$/.test(x)))[0] || '';
