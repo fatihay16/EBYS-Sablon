@@ -950,7 +950,7 @@
     await sleep(700);
 
     const items = [...document.querySelectorAll('.dx-overlay-wrapper .dx-list-item')].filter(visible);
-    const tx = i => i.textContent.replace(/\\s+/g, ' ').trim();
+    const tx = i => i.textContent.replace(/\s+/g, ' ').trim();
     const ev = items.find(i => /^evrak$/i.test(tx(i)));
     const digerleriVar = items.some(i => /^(tebligat|mahkeme)$/i.test(tx(i)));
     if (!ev || !digerleriVar) {
@@ -976,7 +976,7 @@
     dbg('EVRAK: "Evrak" seçildi ancak Evrak-Ada/Evrak-Parsel alanları açılmadı');
     return false;
   }
-  const enKucukDeger = v => sirala((v || '').split(/[,;\\s–—-]+/).map(x => x.trim()).filter(x => /^\\d+(?:\\.\\d+)?$/.test(x)))[0] || '';
+  const enKucukDeger = v => sirala((v || '').split(/[,;\s–—-]+/).map(x => x.trim()).filter(x => /^\d+(?:\.\d+)?$/.test(x)))[0] || '';
   async function fillEvrak() {
     // Birden fazla değer yazılmışsa en küçük ada/parsel numarasını kullan.
     const ada = enKucukDeger($('x-ada').value) || '0';
