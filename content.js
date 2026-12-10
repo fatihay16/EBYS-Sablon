@@ -988,12 +988,6 @@
       await sleep(700);
     }
 
-    // Seçiliyse tekrar tıklama; değilse yalnızca Evrak seçeneğine tıkla.
-    if (!/dx-list-item-selected|dx-state-selected/.test(ev.className) &&
-        ev.getAttribute('aria-selected') !== 'true') {
-      clk(ev.querySelector('.dx-list-item-content') || ev);
-      await sleep(650);
-    }
     (inp || document).dispatchEvent(keyEsc('keydown'));
     (inp || document).dispatchEvent(keyEsc('keyup'));
     for (let i = 0; i < 16; i++) {
