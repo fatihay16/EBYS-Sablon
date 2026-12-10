@@ -210,7 +210,12 @@
   const LS = 'ebysx_';
   const get = (k, d) => localStorage.getItem(LS + k) ?? d;
   const set = (k, v) => localStorage.setItem(LS + k, v);
-  const ALL = 'abcdefghijklmnopqrst'.split('');
+  // Türk alfabesi (29 harf): ç, ğ, ı, ö, ş, ü dahil; q, w, x yok
+  const ALL = 'abcçdefgğhıijklmnoöprsştuüvyz'.split('');
+  // Mustafakemalpaşa mahalleleri (131; kaynak: İçişleri Bakanlığı Mülki İdare Bölümleri envanteri). Listede yoksa "Diğer" ile elle yazılır.
+  const MAHALLELER = ["Adaköy", "Adalet", "Ağaçlı", "Akarca", "Akçapınar", "Alacaat", "Aliseydi", "Alpagut", "Aralık", "Aşağıbalı", "Atariye", "Atatürk", "Ayaz", "Bahariye", "Barış", "Behramköy", "Boğazköy", "Bostandere", "Bükköy", "Çakallar", "Çaltılıbük", "Camandar", "Çamlıca", "Çardakbelen", "Çavuşköy", "Çeltikçi", "Çırpan", "Çiviliçam", "Çömlekçi", "Çördük", "Cumhuriyet", "Dallıca", "Demirdere", "Demireli", "Dere", "Derecik", "Derekadı", "Devecikonağı", "Doğanalan", "Doğancı", "Döllük", "Dorak", "Durumtay", "Eskibalçık", "Eskikızılelma", "Fevzidede", "Fındıcak", "Garipçetekke", "Güller", "Güllüce", "Gündoğdu", "Güveçdere", "Güvem", "Hacıahmet", "Hacıali", "Hamidiye", "Hamidiyeköyü", "Hamzabey", "Hisaraltı", "İlyasçılar", "İncealipınar", "Işıklar", "Kabulbaba", "Kadirçeşme", "Kapaklıoluk", "Karacalar", "Karaköy", "Karaoğlan", "Karaorman", "Karapınar", "Kayabaşı", "Kazanpınar", "Keltaş", "Kestelek", "Killik", "Kocakoru", "Kömürcükadı", "Körekem", "Kösehoroz", "Kosova", "Koşuboğazı", "Kumkadı", "Kurşunlu", "Lalaşahin", "Lütfiye", "Melik", "Muradiyesarnıç", "Ocaklı", "Ömeraltı", "Onaç", "Orhaniye", "Ormankadı", "Orta", "Osmaniye", "Ovaazatlı", "Paşalar", "Şapçı", "Sarımustafalar", "Şehriman", "Selimiye", "Şerefiye", "Şevketiye", "Şeyhmüftü", "Sincansarnıç", "Soğucak", "Soğukpınar", "Söğütalan", "Sünlük", "Taşköprü", "Taşpınar", "Tatkavaklı", "Tepecik", "Tırnova", "Üçbeyli", "Uğurlupınar", "Vıraca", "Yalıntaş", "Yamanlı", "Yavelli", "Yaylaçayır", "Yenibalçık", "Yenice", "Yenidere", "Yenikızılelma", "Yeşilova", "Yoncaağaç", "Yukarıbalı", "Yumurcaklı", "Yunusemre", "Yüzbaşı Sabribey", "Züferbey"].sort((a, b) => a.localeCompare(b, 'tr'));
+  // "ATATÜRK" / "atatürk" -> "Atatürk"; İ/I ve ı/i Türkçe kurallarıyla
+  const trBaslik = t => String(t || '').trim().split(/\s+/).map(w => w ? w.charAt(0).toLocaleUpperCase('tr') + w.slice(1).toLocaleLowerCase('tr') : w).join(' ');
   // ŞABLONLAR: yeni senaryo eklemek için buraya bir kayıt + buildHtml içinde bir dal ekleyin.
   const SABLONLAR = [
     { id: 'ifraz', ad: 'KYA içi ifraz', ac: 'Tek parselin ifrazı (a, b, c, d ...)', n: 4 },
@@ -237,6 +242,15 @@
     .ebysx-list{max-height:140px;overflow:auto;border:1px solid #ccc;border-radius:4px;margin-top:4px;display:none}
     .ebysx-list div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee}.ebysx-list div:hover{background:#e3f2fd}
     .ebysx-sel{margin-top:3px;color:#2e7d32;font-weight:600}
+    .ebysx-mbtn{width:100%;box-sizing:border-box;text-align:left;padding:5px 6px;border:1px solid #bbb;border-radius:4px;font:13px Arial;background:#fff;color:#222;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ebysx-mbtn:after{content:' ▾';color:#1565c0}
+    .ebysx-mpop{position:absolute;left:0;top:100%;z-index:5;width:250px;background:#fff;border:1px solid #1565c0;border-radius:6px;box-shadow:0 4px 14px #0004;padding:6px}
+    .ebysx-mpop input{margin:0 0 4px 0}
+    #x-mah-list{max-height:220px;overflow:auto}
+    .ebysx-mitem{padding:5px 8px;cursor:pointer;border-radius:3px;font-size:13px}
+    .ebysx-mitem.act{background:#1565c0;color:#fff}.ebysx-mitem:hover{background:#e3f2fd;color:#000}.ebysx-mitem.act:hover{background:#1565c0;color:#fff}
+    .ebysx-mitem.diger{border-top:1px solid #ddd;margin-top:3px;color:#1565c0;font-weight:600}.ebysx-mitem.diger.act{color:#fff}
+    .ebysx-mitem.yok{color:#888;cursor:default}
     .ebysx-card{border:1px solid #1565c0;border-radius:6px;padding:8px 10px;margin:6px 0;cursor:pointer;background:#f5f9ff}
     .ebysx-card:hover{background:#e3f2fd}.ebysx-card b{display:block;color:#1565c0;font-size:13px}.ebysx-card span{color:#555}
   </style>
@@ -249,7 +263,10 @@
    <div id="x-form" style="display:none">
     <div class="row" style="align-items:center"><button class="act b" id="x-back" style="margin:0;flex:0 0 auto">← Şablonlar</button><div id="x-tname" style="font-weight:700;color:#1565c0"></div></div>
     <div class="row">
-      <div><label>Mahalle</label><input type="text" id="x-mah"></div>
+      <div style="position:relative"><label>Mahalle</label>
+        <button type="button" class="ebysx-mbtn" id="x-mah-btn">— Mahalle seçin —</button>
+        <div class="ebysx-mpop" id="x-mah-pop" style="display:none"><input type="text" id="x-mah-q" placeholder="Ara… (örn. ke)" autocomplete="off"><div id="x-mah-list"></div></div>
+        <input type="text" id="x-mah" placeholder="Mahalle adını yazın" style="display:none"></div>
       <div><label>Ada (boşsa yazılmaz)</label><input type="text" id="x-ada"></div>
       <div class="t-ifraz"><label>Parsel</label><input type="text" id="x-par"></div>
     </div>
@@ -264,7 +281,7 @@
     <label><input type="checkbox" id="x-cinsvar"> Cins değişikliği var</label>
     <label>Yeni cins</label><input type="text" id="x-cins">
     <div class="row">
-      <div><label>İfraz sayısı</label><input type="number" id="x-n" min="1" max="20" value="4"></div>
+      <div><label>İfraz sayısı: <b id="x-nv" style="color:#1565c0;font-size:14px">4</b></label><input type="range" id="x-n" min="1" max="29" step="1" value="4" style="padding:0;height:22px"></div>
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
     <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
@@ -292,7 +309,56 @@
   $('x-plan').value = get('plan', 'Bursa 2020 yılı 1/100.000 ölçekli Çevre Düzeni Planında ‘6.2.2. Kırsal Yerleşme Alanı’');
   $('x-alan').value = get('alan', 'kırsal yerleşme alanında');
   $('x-cins').value = get('cins', '');
-  $('x-mah').value = get('mah', '');
+  $('x-mah').value = trBaslik(get('mah', ''));
+  // Mahalle: aramalı açılır liste. Üstte arama kutusu, yazdıkça anlık süzer (Türkçe karakterden bağımsız: "cirpan" = "Çırpan").
+  (function () {
+    const btn = $('x-mah-btn'), pop = $('x-mah-pop'), q = $('x-mah-q'), list = $('x-mah-list'), tx = $('x-mah');
+    const kati = t => String(t).toLocaleLowerCase('tr').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/â/g, 'a').replace(/î/g, 'i').replace(/û/g, 'u');
+    let gorunen = [], act = 0;
+    const kapat = () => { pop.style.display = 'none'; };
+    const sec = ad => {
+      if (ad === '__diger') { btn.textContent = 'Diğer (elle yaz)'; tx.value = ''; tx.style.display = ''; kapat(); tx.focus(); }
+      else { tx.value = ad; tx.style.display = 'none'; btn.textContent = ad; kapat(); }
+      saveDefaults();
+    };
+    function ciz() {
+      const f = kati(q.value.trim());
+      let r = MAHALLELER.filter(m => !f || kati(m).includes(f));
+      // önce baştan eşleşenler, sonra sözcük başından, sonra içinden eşleşenler
+      const puan = m => { const k = kati(m); return k.startsWith(f) ? 0 : (k.split(' ').some(w => w.startsWith(f)) ? 1 : 2); };
+      if (f) r = r.map(m => [puan(m), m]).sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1], 'tr')).map(x => x[1]);
+      gorunen = r; if (act >= r.length) act = 0;
+      list.innerHTML = '';
+      r.forEach((m, i) => {
+        const d = document.createElement('div'); d.className = 'ebysx-mitem' + (i === act ? ' act' : ''); d.textContent = m;
+        d.onclick = () => sec(m); list.appendChild(d);
+      });
+      if (!r.length) { const d = document.createElement('div'); d.className = 'ebysx-mitem yok'; d.textContent = 'Sonuç yok'; list.appendChild(d); }
+      const dg = document.createElement('div'); dg.className = 'ebysx-mitem diger' + (r.length === 0 ? ' act' : ''); dg.textContent = 'Diğer (elle yaz)…';
+      dg.onclick = () => sec('__diger'); list.appendChild(dg);
+    }
+    const hareket = d => { if (!gorunen.length) return; act = (act + d + gorunen.length) % gorunen.length; ciz(); const e = list.children[act]; if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); };
+    btn.onclick = () => {
+      if (pop.style.display !== 'none') return kapat();
+      pop.style.display = ''; q.value = ''; act = Math.max(0, MAHALLELER.indexOf(tx.value)); ciz();
+      const e = list.children[act]; if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' });
+      q.focus();
+    };
+    q.addEventListener('input', () => { act = 0; ciz(); });                 // 1-2 harf yazınca anında süzülür
+    q.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); hareket(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); hareket(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); sec(gorunen.length ? gorunen[act] : '__diger'); }
+      else if (e.key === 'Escape') { e.preventDefault(); kapat(); }
+      e.stopPropagation();                                                   // sayfanın kısayolları karışmasın
+    });
+    // panel dışına / listenin dışına tıklanınca kapat (kök olayları durdurduğu için yakalama aşamasında dinlenir)
+    document.addEventListener('mousedown', e => { if (pop.style.display !== 'none' && !pop.contains(e.target) && e.target !== btn) kapat(); }, true);
+    tx.addEventListener('change', () => { tx.value = trBaslik(tx.value); saveDefaults(); });
+    const kayit = tx.value;
+    if (kayit && MAHALLELER.includes(kayit)) btn.textContent = kayit;
+    else if (kayit) { btn.textContent = 'Diğer (elle yaz)'; tx.style.display = ''; }
+  })();
 
   let sel = new Set();
   function drawChips() {
@@ -301,12 +367,13 @@
       const c = document.createElement('span');
       c.className = 'ebysx-chip' + (sel.has(h) ? ' on' : '');
       c.textContent = h;
-      c.onclick = () => { sel.has(h) ? sel.delete(h) : sel.add(h); $('x-n').value = sel.size; drawChips(); };
+      c.onclick = () => { sel.has(h) ? sel.delete(h) : sel.add(h); $('x-n').value = sel.size; $('x-nv').textContent = sel.size; drawChips(); };
       $('x-chips').appendChild(c);
     });
   }
   function resetFromN() {
     const n = Math.max(1, Math.min(LET().length, +$('x-n').value || 1));
+    $('x-n').max = LET().length; $('x-n').value = n; $('x-nv').textContent = n;
     sel = new Set(LET().slice(0, n)); drawChips();
   }
   $('x-n').oninput = resetFromN; resetFromN();
@@ -329,7 +396,7 @@
   const joinVe = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' ve ' + a[a.length - 1];
   const enKucukParsel = () => parselListesi()[0] || '';
   function buildHtml() {
-    const M = $('x-mah').value.trim(), A = $('x-ada').value.trim(), P = $('x-par').value.trim();
+    const M = trBaslik($('x-mah').value), A = $('x-ada').value.trim(), P = $('x-par').value.trim();
     const plan = $('x-plan').value.trim(), alan = $('x-alan').value.trim(), cins = $('x-cins').value.trim();
     const cinsVar = $('x-cinsvar').checked && cins;
     const n = sel.size;
