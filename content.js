@@ -1036,9 +1036,12 @@
     if ($('x-rq').value.trim() && !(await pick('rota', $('x-rq').value))) dbg('Rota seçilemedi');
     await sleep(600);
     fillOnay(); await sleep(800);
-    await fillEvrak(); await sleep(500);
+    // SIRA ÖNEMLİ: "Ekler ve İlgiler" ile "Ek Üst Veriler" aynı akordiyonda; biri açılınca diğeri kapanıyor ve
+    // kapanan bölümün alanları boşalıyor. Bu yüzden önce Ek eklenir, Evrak-Ada/Parsel EN SON akordiyon işlemi olur
+    // ve "Ek Üst Veriler" açık kalır. Metin, şablon yenilemesi bitince en sonda yazılır.
     await addEk();
-    await sleep(600);
+    await sleep(900);
+    await fillEvrak(); await sleep(900);
     await fillMetin(true);      // içeride şablonun yenilenmesini bekler
   };
   // DevExtreme'in dışarı tıklayınca listeyi kapatmasını engelle
