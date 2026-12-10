@@ -915,32 +915,41 @@
       return false;
     }
 
-    // Yalnızca Üst Veri Tipi etiketine ait TagBox'ı hedefle; diğer üst veri kutularını kurcalama.
-    let hedef = null;
-    for (let p = etiket; p && !hedef; p = p.parentElement) {
-      if (p.matches && p.matches('.dx-tagbox')) hedef = p;
-      else if (p.querySelector) {
-        const aday = p.querySelector('.dx-tagbox');
-        if (aday && p.contains(etiket)) hedef = aday;
+    // Etiketin bulunduğu en yakın form satırındaki kontrolü bul.
+    // Geniş üst kapsayıcıdan ilk .dx-tagbox'i almak, RichEdit araç çubuğundaki
+    // başka bir DevExpress açılır kutusuna tıklanmasına neden olabiliyordu.
+    const kontrolSecicisi = '.dx-tagbox,.dx-selectbox,.dx-dropdownbox,.dx-texteditor,[role="combobox"]';
+    const mesafe = (a, b) => {
+      const x = a.getBoundingClientRect(), y = b.getBoundingClientRect();
+      const ax = x.left + x.width / 2, ay = x.top + x.height / 2;
+      const bx = y.left + y.width / 2, by = y.top + y.height / 2;
+      return Math.hypot(ax - bx, ay - by);
+    };
+    let hedef = null, hedefMesafe = Infinity;
+    for (let p = etiket, derinlik = 0; p && derinlik < 8; p = p.parentElement, derinlik++) {
+      const adaylar = [...p.querySelectorAll(kontrolSecicisi)].filter(n =>
+        !root.contains(n) && visible(n) && !n.closest('.dxre,.dxreToolbar,.dxreToolbarWrapper')
+      );
+      const sirali = adaylar.map(n => ({ n, d: mesafe(etiket, n) })).sort((a, b) => a.d - b.d);
+      if (sirali.length && sirali[0].d < 500) {
+        hedef = sirali[0].n;
+        hedefMesafe = sirali[0].d;
+        break; // etikete en yakın kapsayıcı bulundu; daha geniş kapsayıcıya çıkma
       }
       if (p === document.body) break;
     }
     if (!hedef) {
-      const tbs = tagboxlar();
-      const yakinlik = tb => {
-        let p = etiket;
-        for (let d = 0; p && d < 9; d++, p = p.parentElement) if (p === tb || p.contains(tb)) return d;
-        p = tb;
-        for (let d = 0; p && d < 9; d++, p = p.parentElement) if (p === etiket || p.contains(etiket)) return d + 10;
-        return 999;
-      };
-      hedef = tbs.sort((x, y) => yakinlik(x) - yakinlik(y))[0] || null;
-      if (hedef && yakinlik(hedef) >= 999) hedef = null;
-    }
-    if (!hedef) {
-      dbg('EVRAK: "Üst Veri Tipi" alanına bağlı seçim kutusu bulunamadı; görünen TagBox=' + tagboxlar().length);
+      const ayrinti = [...document.querySelectorAll(kontrolSecicisi)]
+        .filter(n => !root.contains(n) && visible(n) && !n.closest('.dxre,.dxreToolbar,.dxreToolbarWrapper'))
+        .slice(0, 12)
+        .map(n => n.tagName + '.' + String(n.className || '').toString().split(' ')[0] +
+          ' "' + (n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 35) + '"')
+        .join(' | ');
+      dbg('EVRAK: "Üst Veri Tipi" etiketinin yakınında seçim kutusu bulunamadı. Kontroller=' + ayrinti);
       return false;
     }
+    dbg('EVRAK: Üst Veri Tipi kontrolü bulundu=' + hedef.tagName + '.' +
+      String(hedef.className || '').toString().split(' ')[0] + ' uzaklık=' + Math.round(hedefMesafe) + 'px');
 
     const inp = hedef.querySelector('input.dx-texteditor-input,input,[role=combobox]');
     hedef.scrollIntoView({ block: 'center' });
