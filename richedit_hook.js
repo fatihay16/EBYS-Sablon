@@ -28,7 +28,7 @@
     return true;
   }
   if (!install()) {
-    const t = setInterval(() => { if (install()) clearInterval(t); }, 250);
+    const t = setInterval(() => { if (install()) clearInterval(t); }, 1000);
     setTimeout(() => clearInterval(t), 120000);
   }
 })();
