@@ -951,13 +951,29 @@
     dbg('EVRAK: Üst Veri Tipi kontrolü bulundu=' + hedef.tagName + '.' +
       String(hedef.className || '').toString().split(' ')[0] + ' uzaklık=' + Math.round(hedefMesafe) + 'px');
 
-    const inp = hedef.querySelector('input.dx-texteditor-input,input,[role=combobox]');
-    hedef.scrollIntoView({ block: 'center' });
+    // Etiket yakınında bazen doğrudan INPUT bulunur. INPUT'a tıklamak yerine
+    // DevExtreme editörünün kapsayıcısına çıkıp gerçek açılır-liste düğmesini kullan.
+    let kontrol = hedef;
+    if (kontrol.matches && kontrol.matches('input,textarea,[role=combobox]')) {
+      kontrol = kontrol.closest('.dx-texteditor,.dx-tagbox,.dx-selectbox,.dx-dropdownbox') ||
+        kontrol.parentElement || kontrol;
+    }
+    if (kontrol.matches && !kontrol.matches('.dx-texteditor,.dx-tagbox,.dx-selectbox,.dx-dropdownbox')) {
+      kontrol = kontrol.closest('.dx-texteditor,.dx-tagbox,.dx-selectbox,.dx-dropdownbox') || kontrol;
+    }
+    const inp = kontrol.matches && kontrol.matches('input,textarea')
+      ? kontrol : kontrol.querySelector('input.dx-texteditor-input,input,[role=combobox]');
+    const ac = kontrol.querySelector
+      ? kontrol.querySelector('.dx-dropdowneditor-button,.dx-dropdowneditor-icon,[aria-label*="Aç"],[aria-label*="Open"]')
+      : null;
+    dbg('EVRAK: kontrol kapsayıcısı=' + kontrol.tagName + '.' +
+      String(kontrol.className || '').toString().split(' ')[0] +
+      ' açma düğmesi=' + !!ac + ' giriş=' + !!inp);
+    kontrol.scrollIntoView({ block: 'center' });
     await sleep(250);
     if (inp) inp.focus();
-    // DevExtreme/Angular sürümlerinde açma düğmesi ve popup sınıfları değişebiliyor.
-    const ac = hedef.querySelector('.dx-dropdowneditor-button,.dx-dropdowneditor-icon,[aria-label*="Aç"],[aria-label*="Open"]');
-    clk(ac || hedef.querySelector('.dx-texteditor-input-container') || inp || hedef);
+    // Öncelik DevExtreme'in kendi açma düğmesinde; yoksa editör kabına tıkla.
+    clk(ac || kontrol.querySelector('.dx-texteditor-input-container') || kontrol);
     await sleep(900);
 
     const tx = i => (i.textContent || '').replace(/\s+/g, ' ').trim();
