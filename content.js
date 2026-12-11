@@ -698,25 +698,12 @@
     }
     return { ok: false, log: [...log, 'Metin görünür belgeye yansımadı; gizli iframe içeriği başarı kabul edilmedi.'] };
   }
-  async function insertImportedBody(bodyText) {
-    const plain = String(bodyText || '').replace(/\r\n?/g, '\n').trim();
-    if (!plain) { dbg('İŞ-TAKİP: üstyazı metni boş.'); return false; }
-    const html = plain.split('\n').map(esc).join('<br>');
-    const editorCheck = await inspectPageEditor();
-    dbg('İŞ-TAKİP RichEdit kontrol: ' + (editorCheck && !editorCheck.error ? 'editör tarandı' : (editorCheck && editorCheck.error || 'yanıt alınamadı')));
-    const direct = await insertViaMainRichEdit(plain);
-    if (direct && direct.inserted && direct.documentVerified) {
-      dbg('İŞ-TAKİP RICHEDIT: ' + direct.method + ' | belge metninde doğrulandı=true');
-      return true;
-    }
-    dbg('İŞ-TAKİP doğrudan RichEdit eklemesi başarısız: ' + (direct && direct.message || 'yanıt alınamadı'));
-    const res = await insertVisibleRichEdit(plain, html, plain.slice(0, 33));
-    dbg(res.log.join('\n') + '\nİŞ-TAKİP SONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
-    return !!res.ok;
-  }
-
-  async function fillMetin(auto, retry) {
-    const html = buildHtml(), plain = html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+  async function fillMetin(auto, retry, importedBody) {
+    const useImportedBody = importedBody !== undefined && importedBody !== null;
+    const body = useImportedBody ? String(importedBody).replace(/\r\n?/g, '\n').trim() : null;
+    if (useImportedBody && !body) { dbg('İŞ-TAKİP: üstyazı metni boş.'); return false; }
+    const html = useImportedBody ? body.split('\n').map(esc).join('<br>') : buildHtml();
+    const plain = useImportedBody ? body : html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
     if (auto) await sleep(900); // ek ve şablon güncellemesi tamamlandıktan sonra hedefi ara
     const pageEditorInfo = await inspectPageEditor();
     dbg('RICHEDIT KONTROL=' + (pageEditorInfo && !pageEditorInfo.error ? 'tamam' : (pageEditorInfo && pageEditorInfo.error || 'yanıt yok')));
@@ -743,13 +730,14 @@
         ' | yer tutucu konumu=' + direct.index + ' | belge metninde doğrulandı=true');
       if (direct.cleanup) dbg('KALINTI TEMİZLEME: silinen=' + direct.cleanup.removed + (direct.cleanup.skipped ? ' | atlanan=' + direct.cleanup.skipped : '') + (direct.cleanup.undone ? ' | GERİ ALINDI' : '') + '\\nYAPI=' + direct.cleanup.diag);
       dbg('SONUÇ=YAZILDI');
-      return;
+      return true;
     }
     dbg('DEVEXPRESS DOĞRUDAN EKLEME BAŞARISIZ=' + (direct && direct.message || 'sonuç alınamadı') +
       ' | aday=' + (direct && direct.candidates || 0) +
       (direct && direct.attempts ? '\n' + direct.attempts.join('\n') : ''));
     const res = await insertVisibleRichEdit(plain, html);
     dbg(res.log.join('\\n') + '\\nSONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
+    return !!res.ok;
   }
   const clk = el => {
     const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
@@ -1238,7 +1226,7 @@
       const evrakOk = await fillEvrak(ilk.ada || '0', ilk.parsel);
       if (!evrakOk) throw new Error('Evrak ada/parsel üst verisi doldurulamadı. Ek Üst Veriler bölümünü kontrol edin.');
       await sleep(900);
-      const ok = await insertImportedBody(d.body);
+      const ok = await fillMetin(true, false, d.body);
       $('x-is-durum').textContent = ok
         ? 'Aktarım tamamlandı. Konu, ek, Evrak ada/parsel üst verisi ve üstyazı metni EBYS ekranına aktarıldı.'
         : 'Konu ve ek bilgileri aktarıldı; üstyazı metni RichEdit alanına yazılamadı.\n\n' + $('x-dbg').value.slice(-2200);
