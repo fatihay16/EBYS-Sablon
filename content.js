@@ -264,6 +264,16 @@
     <div style="font:700 13px Arial;color:#1565c0;margin-bottom:4px">Şablon seçin</div>
     <div id="x-cards"></div>
    </div>
+   <div id="x-import" style="display:none">
+    <div class="row" style="align-items:center"><button class="act b" id="x-import-back" style="margin:0;flex:0 0 auto">← Şablonlar</button><div style="font-weight:700;color:#1565c0">İş Takip Üstyazı Aktarımı</div></div>
+    <p style="line-height:1.45;color:#555">İş-Takip programında <b>EBYS Üstyazı</b> penceresinden kopyaladığınız kodu buraya yapıştırın.</p>
+    <label>İş-Takip aktarım kodu</label>
+    <textarea id="x-is-kod" rows="5" style="width:100%;box-sizing:border-box;font:11px monospace" placeholder="IS-TAKIP-EBYS1:..."></textarea>
+    <button class="act" id="x-is-oku">Kodu Oku</button>
+    <div id="x-is-onizleme" style="display:none;margin-top:8px;padding:8px;border:1px solid #b7cce5;border-radius:5px;background:#f5f9ff;white-space:pre-wrap;max-height:190px;overflow:auto"></div>
+    <button class="act" id="x-is-aktar" style="display:none;background:#1565c0">EBYS'ye Aktar</button>
+    <div id="x-is-durum" style="margin-top:8px;color:#555;white-space:pre-wrap"></div>
+   </div>
    <div id="x-form" style="display:none">
     <div class="row" style="align-items:center"><button class="act b" id="x-back" style="margin:0;flex:0 0 auto">← Şablonlar</button><div id="x-tname" style="font-weight:700;color:#1565c0"></div></div>
     <div class="row">
@@ -640,7 +650,7 @@
     } catch (_) {}
     return { x, y, hit: hit.tagName + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ')[0] : '') };
   }
-  async function insertVisibleRichEdit(plain, html) {
+  async function insertVisibleRichEdit(plain, html, expectedText) {
     const log = [];
     const target = visibleRichPlaceholder();
     if (!target) return { ok: false, log: ['Görünür .dxrePages içinde [ ] yer tutucusu DOM metni olarak bulunamadı; yanlış alana yazılmaması için işlem durduruldu.'] };
@@ -664,9 +674,10 @@
       log.push('RichEdit klavye hedefinde paste olayı gönderildi; uygulama yakaladı=' + pasteAccepted);
     } catch (e) { log.push('Paste olayı hatası=' + e.message); }
     await sleep(700);
+    const verifyText = String(expectedText || 'İlgi sayılı dilekçe ile').trim().slice(0, 24);
     const hasVisibleText = () => {
       const p = [...document.querySelectorAll('.dxrePages')];
-      return p.some(el => /İlgi sayılı dilekçe ile/.test(el.innerText || el.textContent || ''));
+      return !!verifyText && p.some(el => (el.innerText || el.textContent || '').includes(verifyText));
     };
     if (hasVisibleText()) return { ok: true, log: [...log, 'Metin görünür RichEdit sayfasında doğrulandı.'] };
     // DevExpress bazı sürümlerde paste olayını yalnızca klavye hedefi odaktayken işler.
@@ -681,6 +692,23 @@
     }
     return { ok: false, log: [...log, 'Metin görünür belgeye yansımadı; gizli iframe içeriği başarı kabul edilmedi.'] };
   }
+  async function insertImportedBody(bodyText) {
+    const plain = String(bodyText || '').replace(/\r\n?/g, '\n').trim();
+    if (!plain) { dbg('İŞ-TAKİP: üstyazı metni boş.'); return false; }
+    const html = plain.split('\n').map(esc).join('<br>');
+    const editorCheck = await inspectPageEditor();
+    dbg('İŞ-TAKİP RichEdit kontrol: ' + (editorCheck && !editorCheck.error ? 'editör tarandı' : (editorCheck && editorCheck.error || 'yanıt alınamadı')));
+    const direct = await insertViaMainRichEdit(plain);
+    if (direct && direct.inserted && direct.documentVerified) {
+      dbg('İŞ-TAKİP RICHEDIT: ' + direct.method + ' | belge metninde doğrulandı=true');
+      return true;
+    }
+    dbg('İŞ-TAKİP doğrudan RichEdit eklemesi başarısız: ' + (direct && direct.message || 'yanıt alınamadı'));
+    const res = await insertVisibleRichEdit(plain, html, plain.slice(0, 33));
+    dbg(res.log.join('\n') + '\nİŞ-TAKİP SONUÇ=' + (res.ok ? 'GÖRÜNÜR BELGEYE YAZILDI' : 'YAZILAMADI'));
+    return !!res.ok;
+  }
+
   async function fillMetin(auto, retry) {
     const html = buildHtml(), plain = html.replace(/<br>/g, '\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
     if (auto) await sleep(900); // ek ve şablon güncellemesi tamamlandıktan sonra hedefi ara
@@ -933,20 +961,20 @@
     }
     if (!leaf) {
       const c = [...document.querySelectorAll('body *')].filter(n => !root.contains(n) && /ekler/i.test(n.textContent) && n.textContent.trim().length < 40 && n.children.length < 3).slice(0, 10).map(n => n.tagName + '.' + String(n.className).slice(0, 25) + ' vis=' + visible(n) + ' "' + n.textContent.trim().replace(/\s+/g, ' ') + '"');
-      return dbg('EKLER bulunamadı. ADAYLAR=' + c.join(' | '));
+      dbg('EKLER bulunamadı. ADAYLAR=' + c.join(' | ')); return false;
     }
     let p = leaf, btn = null;
     for (let k = 0; k < 6 && p && !btn; k++, p = p.parentElement)
       btn = [...p.querySelectorAll('button,a,[role=button]')].find(b => visible(b) && !b.textContent.trim());
-    if (!btn) return dbg('Ekler yanındaki 3 nokta düğmesi bulunamadı');
+    if (!btn) { dbg('Ekler yanındaki 3 nokta düğmesi bulunamadı'); return false; }
     clk(btn); await sleep(600);
     const it = findText(/^Fiziksel\s*Ek/i);
-    if (!it) return dbg('"Fiziksel Ek" menü öğesi bulunamadı (3 nokta: ' + btn.outerHTML.slice(0, 200) + ')');
+    if (!it) { dbg('"Fiziksel Ek" menü öğesi bulunamadı (3 nokta: ' + btn.outerHTML.slice(0, 200) + ')'); return false; }
     clk(it); await sleep(900);
     const ins = [...document.querySelectorAll('input')].filter(i => !root.contains(i) && visible(i) && (leaf.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING));
     const target = ins.find(i => i.value === '') || ins[0];
-    if (!target) return dbg('Ek açıklama kutusu bulunamadı');
-    setNative(target, $('x-ek').value); saveDefaults();
+    if (!target) { dbg('Ek açıklama kutusu bulunamadı'); return false; }
+    setNative(target, $('x-ek').value); saveDefaults(); return true;
   }
 
   async function metinKonu() { await fillMetin(false); await sleep(300); fillKonu(); }
@@ -1011,8 +1039,96 @@
   $('x-dq').oninput = () => set('dq', $('x-dq').value); $('x-rq').oninput = () => set('rq', $('x-rq').value);
   $('x-dsec').onclick = async () => { if (!(await pick('dosya', $('x-dq').value))) alert('Dosya planı seçilemedi'); };
   $('x-rsec').onclick = async () => { if (!(await pick('rota', $('x-rq').value))) alert('Rota seçilemedi'); };
-  // ---- Şablon listesi ----
-  function showHome() { CUR = null; $('x-form').style.display = 'none'; $('x-home').style.display = 'block'; }
+  // ---- Şablon listesi ve bağımsız İş-Takip aktarım modülü ----
+  let isTakipVerisi = null;
+  function showHome() {
+    CUR = null;
+    $('x-form').style.display = 'none';
+    $('x-import').style.display = 'none';
+    $('x-home').style.display = 'block';
+  }
+  function showIsTakip() {
+    CUR = null;
+    isTakipVerisi = null;
+    $('x-home').style.display = 'none';
+    $('x-form').style.display = 'none';
+    $('x-import').style.display = 'block';
+    $('x-is-onizleme').style.display = 'none';
+    $('x-is-aktar').style.display = 'none';
+    $('x-is-durum').textContent = '';
+  }
+  function isTakipKoduOku(kod) {
+    const prefix = 'IS-TAKIP-EBYS1:';
+    const t = String(kod || '').trim();
+    if (!t.startsWith(prefix)) throw new Error('Kod tanınmadı. İş-Takip programından kopyalanan kodun tamamını yapıştırın.');
+    const b64 = t.slice(prefix.length).replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - b64.length % 4) % 4);
+    const raw = atob(padded);
+    const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+    const data = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    if (!data || data.version !== 1 || data.source !== 'is-takip') throw new Error('Aktarım kodunun sürümü veya kaynağı desteklenmiyor.');
+    if (!Number.isFinite(Number(data.record_id)) || !String(data.subject || '').trim() || !String(data.body || '').trim())
+      throw new Error('Kodun içinde konu, üst yazı metni veya kayıt numarası eksik.');
+    if (!Array.isArray(data.parcels) || !data.parcels.length || !String(data.parcels[0].parsel || '').trim())
+      throw new Error('Kodun içinde geçerli ada/parsel bilgisi bulunamadı.');
+    return data;
+  }
+  $('x-import-back').onclick = showHome;
+  $('x-is-oku').onclick = () => {
+    try {
+      isTakipVerisi = isTakipKoduOku($('x-is-kod').value);
+      const d = isTakipVerisi;
+      const parseller = d.parcels.map(p => (p.ada && p.ada !== '0' ? p.ada + '/' : '') + p.parsel).join(', ');
+      $('x-is-onizleme').textContent =
+        'Kayıt No: ' + d.record_id + '\n' +
+        'Konu: ' + d.subject + '\n' +
+        'Karar: ' + d.encumen_date + ' / ' + d.decision_number + '\n' +
+        'Mahalle: ' + d.mahalle + '\n' +
+        'Ada/Parseller: ' + parseller + '\n' +
+        'Ek: ' + (d.attachment || '1 adet dosya') + '\n' +
+        'Ek üst verisi: ' + (d.attachment_metadata || '') + '\n\n' +
+        'Üstyazı metni:\n' + d.body;
+      $('x-is-onizleme').style.display = 'block';
+      $('x-is-aktar').style.display = '';
+      $('x-is-durum').textContent = 'Kod başarıyla okundu. Bilgileri kontrol edip EBYS\'ye Aktar düğmesine basın.';
+    } catch (e) {
+      isTakipVerisi = null;
+      $('x-is-onizleme').style.display = 'none';
+      $('x-is-aktar').style.display = 'none';
+      $('x-is-durum').textContent = 'Kod okunamadı: ' + (e && e.message ? e.message : String(e));
+    }
+  };
+  $('x-is-aktar').onclick = async () => {
+    const d = isTakipVerisi;
+    if (!d) return;
+    const konu = konuInput();
+    if (!konu) {
+      $('x-is-durum').textContent = 'EBYS Konu alanı bulunamadı. Evrak yazma ekranında olduğunuzu kontrol edin.';
+      return;
+    }
+    $('x-is-aktar').disabled = true;
+    $('x-is-durum').textContent = 'Aktarım başladı...';
+    $('x-dbg').value = '';
+    try {
+      commitVal(konu, d.subject);
+      $('x-ek').value = d.attachment || '1 adet dosya';
+      const ekOk = await addEk();
+      if (!ekOk) throw new Error('Fiziksel ek eklenemedi. EBYS ekranındaki Ekler bölümünü kontrol edin.');
+      await sleep(900);
+      const ilk = d.parcels[0];
+      const evrakOk = await fillEvrak(ilk.ada || '0', ilk.parsel);
+      if (!evrakOk) throw new Error('Evrak ada/parsel üst verisi doldurulamadı. Ek Üst Veriler bölümünü kontrol edin.');
+      await sleep(900);
+      const ok = await insertImportedBody(d.body);
+      $('x-is-durum').textContent = ok
+        ? 'Aktarım tamamlandı. Konu, ek, Evrak ada/parsel üst verisi ve üstyazı metni EBYS ekranına aktarıldı.'
+        : 'Konu ve ek bilgileri aktarıldı; üstyazı metni RichEdit alanına yazılamadı.\n\n' + $('x-dbg').value.slice(-2200);
+    } catch (e) {
+      $('x-is-durum').textContent = 'Aktarım sırasında hata: ' + (e && e.message ? e.message : String(e));
+    } finally {
+      $('x-is-aktar').disabled = false;
+    }
+  };
   function applyTemplate(id) {
     const t = SABLONLAR.find(x => x.id === id); if (!t) return;
     CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
@@ -1029,6 +1145,13 @@
     d.firstChild.textContent = t.ad; d.lastChild.textContent = t.ac; d.onclick = () => applyTemplate(t.id);
     $('x-cards').appendChild(d);
   });
+  const isKart = document.createElement('div');
+  isKart.className = 'ebysx-card';
+  isKart.innerHTML = '<b></b><span></span>';
+  isKart.firstChild.textContent = 'İş Takip Üstyazı Aktarımı';
+  isKart.lastChild.textContent = 'İş-Takip programından alınan kodla konu, üstyazı, ek ve parsel üst verisini doldurur.';
+  isKart.onclick = showIsTakip;
+  $('x-cards').appendChild(isKart);
   $('x-back').onclick = showHome;
   $('x-prevbtn').onclick = () => { $('x-dbg').value = ''; dbg(buildHtml().split('<br>').join('\n\n').replace(/&lt;/g, '<').replace(/&amp;/g, '&')); };
 
@@ -1126,25 +1249,26 @@
     return false;
   }
   const enKucukDeger = v => sirala((v || '').split(/[,;\s–—-]+/).map(x => x.trim()).filter(x => /^\d+(?:\.\d+)?$/.test(x)))[0] || '';
-  async function fillEvrak() {
-    // Birden fazla değer yazılmışsa en küçük ada/parsel numarasını kullan.
-    const ada = enKucukDeger($('x-ada').value) || '0';
-    const par = CUR === 'tevhitifraz'
+  async function fillEvrak(adaOverride, parOverride) {
+    // İş-Takip aktarımında açıkça verilen en küçük ada/parsel; şablonlarda eski seçim mantığı.
+    const ada = adaOverride !== undefined ? String(adaOverride || '0') : (enKucukDeger($('x-ada').value) || '0');
+    const par = parOverride !== undefined ? String(parOverride || '') : (CUR === 'tevhitifraz'
       ? (enKucukParsel() || '')
-      : enKucukDeger($('x-par').value);
-    if (!par) return dbg('EVRAK: parsel boş; Evrak-Ada/Parsel doldurulmadı');
-    if (!(await ensureEvrakTag())) return;
+      : enKucukDeger($('x-par').value));
+    if (!par) { dbg('EVRAK: parsel boş; Evrak-Ada/Parsel doldurulmadı'); return false; }
+    if (!(await ensureEvrakTag())) return false;
     let a = null, p = null;
     for (let i = 0; i < 16 && !(a && p); i++) {
       a = inputByLabel(EVRAK_ADA);
       p = inputByLabel(EVRAK_PAR);
       if (!(a && p)) await sleep(250);
     }
-    if (!a || !p) return dbg('EVRAK: Evrak-Ada/Evrak-Parsel kutuları bulunamadı');
+    if (!a || !p) { dbg('EVRAK: Evrak-Ada/Evrak-Parsel kutuları bulunamadı'); return false; }
     commitVal(a, ada);
     commitVal(p, par);
     dbg('EVRAK: Ek Üst Veriler > Üst Veri Tipi > Evrak seçildi. Evrak-Ada="' +
       a.value + '" Evrak-Parsel="' + p.value + '"');
+    return true;
   }
   $('x-evrakbtn').onclick = () => { $('x-dbg').value = ''; fillEvrak(); };
 
