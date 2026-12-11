@@ -965,38 +965,67 @@
   showSel('dosya'); showSel('rota');
 
   async function confirmPhysicalEk() {
-    const onayMetni = /emin\s*misiniz|fiziksel\s*ek.*ekle/i;
-    for (let tur = 0; tur < 20; tur++) {
-      const metinli = [...document.querySelectorAll('body *')].filter(n =>
-        !root.contains(n) && visible(n) && n.children.length <= 3 &&
-        n.textContent.trim().length > 0 && n.textContent.trim().length < 260 &&
+    // EBYS'nin fiziksel gönderim onayı: başlık "Evrak Fiziksel Gönderilsin Mi?"
+    // Önceki denemede yalnızca "emin misiniz / fiziksel ek ekle" aranıyordu;
+    // bu ekrandaki başlık eşleşmediği için Onayla hiç bulunamıyordu.
+    const onayMetni = /evrak\s*fiziksel\s*gönderilsin\s*mi|fiziksel\s*gönderilsin|emin\s*misiniz|fiziksel\s*ek.*ekle/i;
+    const dugmeMetni = b => (b.innerText || b.value || b.textContent || '')
+      .replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
+    for (let tur = 0; tur < 32; tur++) {
+      const adaylar = [...document.querySelectorAll('body *')].filter(n =>
+        !root.contains(n) && visible(n) && n.children.length <= 4 &&
+        n.textContent.trim().length > 0 && n.textContent.trim().length < 320 &&
         onayMetni.test(n.textContent.replace(/\s+/g, ' '))
       );
-      if (metinli.length) {
-        const dugum = metinli.sort((a,b) => a.textContent.length-b.textContent.length)[0];
-        let scope = dugum, buttons = [];
-        for (let k = 0; k < 8 && scope; k++, scope = scope.parentElement) {
-          buttons = [...scope.querySelectorAll('button,[role="button"],.dx-button,input[type="button"]')].filter(visible);
-          if (buttons.some(b => /^(onayla|evet|tamam|yes|ok)$/i.test((b.innerText || b.value || b.textContent || '').replace(/\s+/g,' ').trim()))) break;
+      if (adaylar.length) {
+        const mesaj = adaylar.sort((a,b) => a.textContent.length-b.textContent.length)[0];
+        // EBYS/DevExpress penceresinde mesaj ve düğmeler farklı alt kapsayıcılarda
+        // olabildiği için yalnızca mesajın yakın atasına bağlı kalma; görünen
+        // Onayla/Vazgeç düğmelerini, pencere metni doğrulandıktan sonra tara.
+        const dialogs = [...document.querySelectorAll(
+          '[role="dialog"],[aria-modal="true"],.dx-overlay-content,.dx-popup,.modal,.modal-dialog,.swal2-popup,.ui-dialog,.k-dialog'
+        )].filter(n => visible(n) && onayMetni.test((n.innerText || n.textContent || '').replace(/\s+/g, ' ')));
+        let buttons = [];
+        if (dialogs.length) {
+          const dialog = dialogs.sort((a,b) => a.textContent.length-b.textContent.length)[0];
+          buttons = [...dialog.querySelectorAll('button,[role="button"],.dx-button,input[type="button"],a')].filter(visible);
         }
-        const ok = buttons.find(b => /^(onayla|evet|tamam|yes|ok)$/i.test((b.innerText || b.value || b.textContent || '').replace(/\s+/g,' ').trim()));
-        const vazgec = buttons.find(b => /^(vazgeç|iptal|hayır|cancel|no)$/i.test((b.innerText || b.value || b.textContent || '').replace(/\s+/g,' ').trim()));
+        if (!buttons.length) {
+          buttons = [...document.querySelectorAll('button,[role="button"],.dx-button,input[type="button"],a')].filter(b =>
+            !root.contains(b) && visible(b)
+          );
+        }
+        const ok = buttons.find(b => /^(onayla|evet|tamam|yes|ok)$/.test(dugmeMetni(b)));
+        const vazgec = buttons.find(b => /^(vazgeç|iptal|hayır|cancel|no)$/.test(dugmeMetni(b)));
         if (ok) {
-          dbg('FİZİKSEL EK ONAY PENCERESİ bulundu; Onayla seçiliyor.');
+          dbg('“Evrak Fiziksel Gönderilsin Mi?” penceresi bulundu; Onayla tıklanıyor.');
           clk(ok);
-          await sleep(1100);
-          return true;
+          await sleep(1200);
+          // Pencerenin kapandığını doğrula; kapanmadan ek alanına geçme.
+          for (let bekle = 0; bekle < 16; bekle++) {
+            const halaAcik = [...document.querySelectorAll('body *')].some(n =>
+              !root.contains(n) && visible(n) && n.children.length <= 4 &&
+              n.textContent.trim().length > 0 && n.textContent.trim().length < 320 &&
+              onayMetni.test(n.textContent.replace(/\s+/g, ' '))
+            );
+            if (!halaAcik) {
+              dbg('Fiziksel gönderim onayı kapandı.');
+              return true;
+            }
+            await sleep(250);
+          }
+          dbg('Onayla tıklandı ancak onay penceresi kapanmadı.');
+          return false;
         }
-        if (vazgec) {
-          dbg('FİZİKSEL EK onay penceresi bulundu ancak Onayla düğmesi tespit edilemedi.');
+        if (vazgec || mesaj) {
+          dbg('Fiziksel gönderim onay penceresi bulundu fakat Onayla düğmesi bulunamadı.');
           return false;
         }
       }
       await sleep(250);
     }
-    // Bazı EBYS sürümlerinde onay penceresi gösterilmez; bu durumda devam edilir.
-    dbg('FİZİKSEL EK için ayrı bir onay penceresi görünmedi.');
-    return true;
+    dbg('Fiziksel gönderim onay penceresi açılmadı; ek işlemi güvenlik için durduruldu.');
+    return false;
   }
 
   async function addEk() {
