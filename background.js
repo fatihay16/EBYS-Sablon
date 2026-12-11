@@ -230,7 +230,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try { for (const e of (window.__ebysxRichEdits || [])) if (!richObjects.includes(e)) richObjects.push(e); } catch (_) {}
 
       if (action === 'insert') {
-        const expected = 'İlgi sayılı dilekçe ile';
+        const expected = String(plain || '').trim().slice(0, 33);
         const attempts = [];
         // PARAGRAF_MODU = true : her paragraf gerçek paragraf olur (paragraf başı girintisi + iki yana yaslı düzgün görünür).
         //                        DOCVARIABLE alanının sonucu birden çok paragrafa yayılır (DX içinde sorunsuz, kaydet-aç denendi).
