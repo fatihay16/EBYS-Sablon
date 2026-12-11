@@ -1016,7 +1016,7 @@
     return false;
   }
 
-  async function addEk() {
+  async function addEk(requiresConfirm = false) {
     const re = /^Ekler\s*\(\d+\)$/;
     let leaf = findText(re);
     if (!leaf) {
@@ -1035,7 +1035,9 @@
     const it = findText(/^Fiziksel\s*Ek/i);
     if (!it) { dbg('"Fiziksel Ek" menü öğesi bulunamadı (3 nokta: ' + btn.outerHTML.slice(0, 200) + ')'); return false; }
     clk(it); await sleep(350);
-    if (!(await confirmPhysicalEk())) return false;
+    // Onay penceresi yalnızca İş-Takip kod aktarımında istenir.
+    // Standart şablonlar eski tek dosya fiziksel ek akışını kullanır.
+    if (requiresConfirm && !(await confirmPhysicalEk())) return false;
     let target = null;
     for (let i = 0; i < 20 && !target; i++) {
       const ins = [...document.querySelectorAll('input,textarea')].filter(el =>
@@ -1219,7 +1221,7 @@
       set('rq', rotaQ); set('sel_rota', rotaQ); showSel('rota');
       commitVal(konu, d.subject);
       $('x-ek').value = d.attachment || '1 adet dosya';
-      const ekOk = await addEk();
+      const ekOk = await addEk(true);
       if (!ekOk) throw new Error('Fiziksel ek eklenemedi. EBYS ekranındaki Ekler bölümünü kontrol edin.');
       await sleep(900);
       const ilk = d.parcels[0];
