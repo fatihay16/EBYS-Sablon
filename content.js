@@ -220,9 +220,13 @@
   const SABLONLAR = [
     { id: 'ifraz', ad: 'KYA içi ifraz', ac: 'Tek parselin ifrazı (a, b, c, d ...)', n: 4 },
     { id: 'tevhitifraz', ad: 'KYA içi tevhit + ifraz', ac: 'Parseller önce tevhit edilir ("a" parsel), sonra "a" parsel ifraz edilir (b, c, d ...)', n: 3 },
+    { id: 'kyasinir', ad: 'KYA sınırından ifraz', ac: 'Parsel KYA sınırından "a" ve "b" olarak ifraz edilir; "b" parsel (cins değişikliğiyle) c, d, e ... diye ifraz edilir', n: 5, cins: 'Arsa', cinsVar: true },
   ];
   let CUR = null;                                  // seçili şablon id'si; null = liste görünür
-  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : ALL);   // tevhitte oluşan parsel "a", ifraz parçaları b'den başlar
+  // tevhitte oluşan parsel "a", ifraz parçaları b'den başlar; KYA sınırında ilk ifraz "a" ve "b", ikinci ifraz c'den başlar
+  let KSEN = 'iki';                                  // KYA sınırı şablonu senaryosu: 'iki' = 2 aşamalı, 'tek' = tek ifraz
+  let OUT = new Set(['a']);                          // KYA sınırı dışında kalan parsel(ler)
+  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : CUR === 'kyasinir' ? (KSEN === 'tek' ? ALL : ALL.slice(2)) : ALL);
 
   const root = document.createElement('div');
   root.id = 'ebysx-root';
@@ -278,10 +282,16 @@
     </div>
     <label>Plan (metindeki plan ifadesi)</label><input type="text" id="x-plan">
     <label>Alan (ör. kırsal yerleşme alanında)</label><input type="text" id="x-alan">
-    <label><input type="checkbox" id="x-cinsvar"> Cins değişikliği var</label>
-    <label>Yeni cins</label><input type="text" id="x-cins">
+    <div class="t-kya" style="display:none">
+      <label>Senaryo</label><div class="ebysx-chips" id="x-sen"></div>
+      <label>KYA sınırı dışında kalan parsel</label><div class="ebysx-chips" id="x-out"></div>
+    </div>
+    <div id="x-cinsblk">
+      <label><input type="checkbox" id="x-cinsvar"> Cins değişikliği var</label>
+      <label>Yeni cins</label><input type="text" id="x-cins">
+    </div>
     <div class="row">
-      <div><label>İfraz sayısı: <b id="x-nv" style="color:#1565c0;font-size:14px">4</b></label><input type="range" id="x-n" min="1" max="29" step="1" value="4" style="padding:0;height:22px"></div>
+      <div><label><span id="x-nlbl">İfraz sayısı</span>: <b id="x-nv" style="color:#1565c0;font-size:14px">4</b></label><input type="range" id="x-n" min="1" max="29" step="1" value="4" style="padding:0;height:22px"></div>
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
     <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
@@ -370,6 +380,37 @@
       c.onclick = () => { sel.has(h) ? sel.delete(h) : sel.add(h); $('x-n').value = sel.size; $('x-nv').textContent = sel.size; drawChips(); };
       $('x-chips').appendChild(c);
     });
+    drawKya();
+  }
+  // ---- KYA sınırından ifraz: senaryo + sınır dışı parsel seçimi ----
+  const SENARYOLAR = [['iki', '2 aşamalı (önce a/b, sonra ifraz)'], ['tek', 'Tek ifraz']];
+  const outAdaylari = () => (KSEN === 'iki' ? ['a', 'b'] : LET().filter(h => sel.has(h)));
+  function drawKya() {
+    const kya = CUR === 'kyasinir';
+    root.querySelectorAll('.t-kya').forEach(e => { e.style.display = kya ? '' : 'none'; });
+    $('x-cinsblk').style.display = (kya && KSEN === 'tek') ? 'none' : '';
+    $('x-nlbl').textContent = !kya ? 'İfraz sayısı' : (KSEN === 'iki' ? '2. ifraz parça sayısı (c\'den başlar)' : 'Toplam parsel sayısı (a\'dan başlar)');
+    if (!kya) return;
+    $('x-sen').innerHTML = '';
+    SENARYOLAR.forEach(([id, ad]) => {
+      const c = document.createElement('span'); c.className = 'ebysx-chip' + (KSEN === id ? ' on' : ''); c.textContent = ad;
+      c.onclick = () => { if (KSEN === id) return; KSEN = id; set('kya_sen', id); $('x-n').value = 5; resetFromN(); };
+      $('x-sen').appendChild(c);
+    });
+    const aday = outAdaylari();
+    OUT = new Set([...OUT].filter(h => aday.includes(h)));
+    if (!OUT.size && aday.length) OUT.add(aday[0]);
+    if (KSEN === 'iki' && OUT.size > 1) OUT = new Set([[...OUT][0]]);
+    $('x-out').innerHTML = '';
+    aday.forEach(h => {
+      const c = document.createElement('span'); c.className = 'ebysx-chip' + (OUT.has(h) ? ' on' : ''); c.textContent = h;
+      c.onclick = () => {
+        if (KSEN === 'iki') OUT = new Set([h]);
+        else if (OUT.has(h)) { if (OUT.size > 1) OUT.delete(h); } else OUT.add(h);   // en az biri dışarıda kalmalı
+        drawKya();
+      };
+      $('x-out').appendChild(c);
+    });
   }
   function resetFromN() {
     const n = Math.max(1, Math.min(LET().length, +$('x-n').value || 1));
@@ -400,20 +441,47 @@
     const plan = $('x-plan').value.trim(), alan = $('x-alan').value.trim(), cins = $('x-cins').value.trim();
     const cinsVar = $('x-cinsvar').checked && cins;
     const n = sel.size;
+    // İşlem sonucu oluşan parseller (a, b, c ...) aynı adada oluşur: ada varsa her anışta "700 ada "b", "c" parseller" yazılır
+    const adaOn = A ? `${A} ada ` : '';
+    if (CUR === 'kyasinir') {
+      const apK = adaOn + `${P} nolu parsel`;
+      const harf = h => `"${h}"`;
+      const disList = [...OUT].sort((x, y) => ALL.indexOf(x) - ALL.indexOf(y));   // alfabe sırasıyla
+      const disMetin = `${adaOn}${disList.length > 1 ? joinVe(disList.map(harf)) + ' parseller' : harf(disList[0] || 'a') + ' parsel'}`;
+      const m27 = `İmar Kanunu madde 27: "Köy yerleşik alan sınırlarının parselleri bölmesi durumunda yerleşik alan sınırı 5403 sayılı Kanun hükümlerine tabi olmaksızın ifraz hattı olarak kabul edilir" hükmüne göre`;
+      let k1, k2;
+      if (KSEN === 'tek') {
+        // Tek ifraz: parsel KYA sınırından bir seferde n parçaya bölünür
+        const bol = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
+        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği kırsal yerleşim alan sınırından bölünerek ${bol} talep edilmektedir.`;
+        k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${disMetin} kırsal yerleşme alanın dışında kalacak şekilde ${bol.replace(/edilmesi$/, 'edilmesinde')} sakınca bulunmamaktadır.`;
+      } else {
+        // 2 aşamalı: önce "a" ve "b" (KYA sınırından), sonra sınır içinde kalan parsel ifraz edilir
+        const dis = disList[0] || 'a', ic = dis === 'a' ? 'b' : 'a';
+        const ilk = `${adaOn}"a" ve "b" parseller olarak ifraz edilmesi`;
+        const arada = cinsVar
+          ? `, ifraz sonucu oluşan ${adaOn}"${ic}" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${adaOn}"${ic}" parsel ifraz edilerek`
+          : `, ${adaOn}"${ic}" parsel ifraz edilerek`;
+        const son = `${adaOn}${harfler()} parseller olmak üzere ifraz edilmesi`;
+        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği kırsal yerleşim alan sınırından bölünerek ${ilk}${arada} ${son} talep edilmektedir.`;
+        k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${adaOn}"${dis}" parsel kırsal yerleşme alanın dışında kalacak şekilde ${ilk}${arada} ${son}nde sakınca bulunmamaktadır.`;
+      }
+      return [k1, k2, `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`].map(esc).join('<br>');
+    }
     if (CUR === 'tevhitifraz') {
       const liste = joinVe(parselListesi());
       const apT = (A ? `${A} ada ` : '') + `${liste} nolu parseller`;
-      const ifrazT = `"a" parsel ifraz edilerek ${harfler()} parseller olmak üzere ${n} parçaya değiştirilmesi`;
+      const ifrazT = `${adaOn}"a" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ${n} parçaya değiştirilmesi`;
       const isT = son => (cinsVar
-        ? `tevhit edilerek "a" parsel oluşturulması, "a" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${ifrazT}`
-        : `tevhit edilerek "a" parsel oluşturulması, ${ifrazT}`) + son;
+        ? `tevhit edilerek ${adaOn}"a" parsel oluşturulması, ${adaOn}"a" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${ifrazT}`
+        : `tevhit edilerek ${adaOn}"a" parsel oluşturulması, ${ifrazT}`) + son;
       const t1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apT}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği ${isT('')} talep edilmektedir.`;
       const t2 = `İlçenin ${M} Mahallesi ${apT} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ${isT('nde')} sakınca bulunmamaktadır.`;
       const t3 = `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`;
       return [t1, t2, t3].map(esc).join('<br>');
     }
     const ap = (A ? `${A} ada ` : '') + `${P} nolu parsel`;
-    const ifraz = `${harfler()} parseller olmak üzere ${n} parçaya ifraz`;
+    const ifraz = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz`;
     const islem = cinsVar
       ? `"${cins}" olarak cinsinin değiştirilmesi, cins değişikliğinin ardından ifraz edilerek ${ifraz} edilmesi`
       : `${ifraz} edilmesi`;
@@ -428,7 +496,9 @@
 
   function saveDefaults() {
     set('konu', $('x-konu').value); set('plan', $('x-plan').value); set('onay', $('x-onay').value); set('olur', $('x-olur').value);
-    set('alan', $('x-alan').value); set('cins', $('x-cins').value); set('mah', $('x-mah').value);
+    set('alan', $('x-alan').value); set('mah', $('x-mah').value);
+    const tt = SABLONLAR.find(x => x.id === CUR);
+    if (tt && tt.cins) set('cins_' + CUR, $('x-cins').value); else set('cins', $('x-cins').value);
     if (CUR) set('n_' + CUR, $('x-n').value);
   }
   function setNative(el, v) {
@@ -940,8 +1010,11 @@
     const t = SABLONLAR.find(x => x.id === id); if (!t) return;
     CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
     $('x-tname').textContent = t.ad;
-    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id === 'ifraz' ? '' : 'none'; });
+    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id !== 'tevhitifraz' ? '' : 'none'; });
     root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
+    if (id === 'kyasinir') { KSEN = get('kya_sen', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['a']); }
+    $('x-cinsvar').checked = !!t.cinsVar;
+    $('x-cins').value = t.cins ? get('cins_' + id, t.cins) : get('cins', '');
     $('x-n').max = LET().length; $('x-n').value = get('n_' + id, t.n); resetFromN();
   }
   SABLONLAR.forEach(t => {
