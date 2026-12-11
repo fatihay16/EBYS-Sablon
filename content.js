@@ -451,17 +451,17 @@
       const m27 = `İmar Kanunu madde 27: "Köy yerleşik alan sınırlarının parselleri bölmesi durumunda yerleşik alan sınırı 5403 sayılı Kanun hükümlerine tabi olmaksızın ifraz hattı olarak kabul edilir" hükmüne göre`;
       let k1, k2;
       if (KSEN === 'tek') {
-        // Tek ifraz: cins değişikliği varsa önce üstte girilen ana parselde yapılır, ardından KYA sınırından ifraz edilir.
+        // Tek ifraz: varsa önce ana parselin cinsi değiştirilir; ardından seçilen dış parsel hariç tutulacak şekilde ifraz yapılır.
         const bol = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
-        const tekIslem = cinsVar
-          ? `${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından kırsal yerleşim alan sınırından bölünerek ${bol}`
-          : `kırsal yerleşim alan sınırından bölünerek ${bol}`;
         const bolIncele = bol.replace(/edilmesi$/, 'edilmesinde');
+        const tekIslem = cinsVar
+          ? `${apK}in cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${disMetin} kırsal yerleşme alanının dışında kalacak şekilde ${bol}`
+          : `kırsal yerleşim alan sınırından bölünerek ${bol}`;
         const tekIslem2 = cinsVar
-          ? `başlangıçtaki ${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${bolIncele}`
-          : bolIncele;
+          ? `${apK}in cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${disMetin} kırsal yerleşme alanının dışında kalacak şekilde ${bolIncele}`
+          : `${disMetin} kırsal yerleşme alanın dışında kalacak şekilde ${bolIncele}`;
         k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği ${tekIslem} talep edilmektedir.`;
-        k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${disMetin} kırsal yerleşme alanın dışında kalacak şekilde ${tekIslem2} sakınca bulunmamaktadır.`;
+        k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${tekIslem2} sakınca bulunmamaktadır.`;
       } else {
         // 2 aşamalı: önce "a" ve "b" (KYA sınırından), sonra sınır içinde kalan parsel ifraz edilir
         const dis = disList[0] || 'a', ic = dis === 'a' ? 'b' : 'a';
