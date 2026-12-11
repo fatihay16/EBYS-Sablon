@@ -454,8 +454,8 @@
         // Tek ifraz: cins değişikliği varsa önce üstte girilen ana parselde yapılır, ardından KYA sınırından ifraz edilir.
         const bol = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
         const tekIslem = cinsVar
-          ? `${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${bol}`
-          : bol;
+          ? `${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından kırsal yerleşim alan sınırından bölünerek ${bol}`
+          : `kırsal yerleşim alan sınırından bölünerek ${bol}`;
         const bolIncele = bol.replace(/edilmesi$/, 'edilmesinde');
         const tekIslem2 = cinsVar
           ? `başlangıçtaki ${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${bolIncele}`
