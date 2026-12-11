@@ -608,6 +608,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               continue;
             }
 
+            // Aktarılan üst yazının paragrafını EBYS RichEdit içinde iki yana yasla.
+            try {
+              const paraRange = typeof Interval === 'function'
+                ? new Interval(match.index, Math.max(1, cleanPlain.length))
+                : range;
+              if (typeof found.sub.getParagraphProperties === 'function' &&
+                  typeof found.sub.setParagraphProperties === 'function') {
+                const props = found.sub.getParagraphProperties(paraRange);
+                const AL = window.DevExpress && window.DevExpress.RichEdit &&
+                  window.DevExpress.RichEdit.ParagraphAlignment;
+                props.alignment = AL && AL.Justify !== undefined ? AL.Justify : 3;
+                found.sub.setParagraphProperties(paraRange, props);
+              }
+            } catch (_) { /* hizalama başarısız olsa da metin aktarımı korunur */ }
+
             if (typeof ed.focus === 'function') safe(() => ed.focus());
             await new Promise(resolve => setTimeout(resolve, 350));
 
