@@ -460,7 +460,7 @@
         const tekIslem2 = cinsVar
           ? `başlangıçtaki ${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${bolIncele}`
           : bolIncele;
-        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği kırsal yerleşim alan sınırından bölünerek ${tekIslem} talep edilmektedir.`;
+        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği ${tekIslem} talep edilmektedir.`;
         k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${disMetin} kırsal yerleşme alanın dışında kalacak şekilde ${tekIslem2} sakınca bulunmamaktadır.`;
       } else {
         // 2 aşamalı: önce "a" ve "b" (KYA sınırından), sonra sınır içinde kalan parsel ifraz edilir
