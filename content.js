@@ -455,7 +455,7 @@
         const bol = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
         const bolIncele = bol.replace(/edilmesi$/, 'edilmesinde');
         const tekIslem = cinsVar
-          ? `${apK}in cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${disMetin} kırsal yerleşme alanının dışında kalacak şekilde ${bol}`
+          ? `cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${disMetin} kırsal yerleşme alanının dışında kalacak şekilde ${bol}`
           : `kırsal yerleşim alan sınırından bölünerek ${bol}`;
         const tekIslem2 = cinsVar
           ? `${apK}in cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${disMetin} kırsal yerleşme alanının dışında kalacak şekilde ${bolIncele}`
