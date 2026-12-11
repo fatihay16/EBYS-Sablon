@@ -388,7 +388,7 @@
   function drawKya() {
     const kya = CUR === 'kyasinir';
     root.querySelectorAll('.t-kya').forEach(e => { e.style.display = kya ? '' : 'none'; });
-    $('x-cinsblk').style.display = (kya && KSEN === 'tek') ? 'none' : '';
+    $('x-cinsblk').style.display = ''; // Tek ifrazda da cins değişikliği isteğe bağlıdır.
     $('x-nlbl').textContent = !kya ? 'İfraz sayısı' : (KSEN === 'iki' ? '2. ifraz parça sayısı (c\'den başlar)' : 'Toplam parsel sayısı (a\'dan başlar)');
     if (!kya) return;
     $('x-sen').innerHTML = '';
@@ -451,10 +451,17 @@
       const m27 = `İmar Kanunu madde 27: "Köy yerleşik alan sınırlarının parselleri bölmesi durumunda yerleşik alan sınırı 5403 sayılı Kanun hükümlerine tabi olmaksızın ifraz hattı olarak kabul edilir" hükmüne göre`;
       let k1, k2;
       if (KSEN === 'tek') {
-        // Tek ifraz: parsel KYA sınırından bir seferde n parçaya bölünür
+        // Tek ifraz: cins değişikliği varsa önce üstte girilen ana parselde yapılır, ardından KYA sınırından ifraz edilir.
         const bol = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
-        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği kırsal yerleşim alan sınırından bölünerek ${bol} talep edilmektedir.`;
-        k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${disMetin} kırsal yerleşme alanın dışında kalacak şekilde ${bol.replace(/edilmesi$/, 'edilmesinde')} sakınca bulunmamaktadır.`;
+        const tekIslem = cinsVar
+          ? `${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${bol}`
+          : bol;
+        const bolIncele = bol.replace(/edilmesi$/, 'edilmesinde');
+        const tekIslem2 = cinsVar
+          ? `başlangıçtaki ${apK} cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${bolIncele}`
+          : bolIncele;
+        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği kırsal yerleşim alan sınırından bölünerek ${tekIslem} talep edilmektedir.`;
+        k2 = `İlçenin ${M} Mahallesi ${apK} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ve ${m27} ${disMetin} kırsal yerleşme alanın dışında kalacak şekilde ${tekIslem2} sakınca bulunmamaktadır.`;
       } else {
         // 2 aşamalı: önce "a" ve "b" (KYA sınırından), sonra sınır içinde kalan parsel ifraz edilir
         const dis = disList[0] || 'a', ic = dis === 'a' ? 'b' : 'a';
