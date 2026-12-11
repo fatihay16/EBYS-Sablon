@@ -267,6 +267,12 @@
    <div id="x-import" style="display:none">
     <div class="row" style="align-items:center"><button class="act b" id="x-import-back" style="margin:0;flex:0 0 auto">← Şablonlar</button><div style="font-weight:700;color:#1565c0">İş Takip Üstyazı Aktarımı</div></div>
     <p style="line-height:1.45;color:#555">İş-Takip programında <b>EBYS Üstyazı</b> penceresinden kopyaladığınız kodu buraya yapıştırın.</p>
+    <h4>Standart Dosya Planı</h4>
+    <div class="row"><div><input type="text" id="x-is-dq" placeholder="Kod, örn. 115.01.08"></div><button class="act" id="x-is-dsec" style="margin:0">Seç</button><button class="act b" id="x-is-dlist" style="margin:0">Listele</button></div>
+    <div class="ebysx-list" id="x-is-dl"></div><div class="ebysx-sel" id="x-is-dsel"></div>
+    <h4>Rota</h4>
+    <div class="row"><div><input type="text" id="x-is-rq" placeholder="Rota adı, örn. Encümen"></div><button class="act" id="x-is-rsec" style="margin:0">Seç</button><button class="act b" id="x-is-rlist" style="margin:0">Listele</button></div>
+    <div class="ebysx-list" id="x-is-rl"></div><div class="ebysx-sel" id="x-is-rsel"></div>
     <label>İş-Takip aktarım kodu</label>
     <textarea id="x-is-kod" rows="5" style="width:100%;box-sizing:border-box;font:11px monospace" placeholder="IS-TAKIP-EBYS1:..."></textarea>
     <button class="act" id="x-is-oku">Kodu Oku</button>
@@ -949,8 +955,49 @@
     o.el.scrollIntoView({ block: 'nearest' });
     return !!(await clickOpt(o, code));
   }
-  function showSel(kind) { $(kind === 'dosya' ? 'x-dsel' : 'x-rsel').textContent = get('sel_' + kind, '') ? 'Kayıtlı: ' + get('sel_' + kind, '') : ''; }
+  function showSel(kind) {
+    const id = kind === 'dosya' ? 'x-dsel' : 'x-rsel';
+    const importId = kind === 'dosya' ? 'x-is-dsel' : 'x-is-rsel';
+    const label = get('sel_' + kind, '') ? 'Kayıtlı: ' + get('sel_' + kind, '') : '';
+    if ($(id)) $(id).textContent = label;
+    if ($(importId)) $(importId).textContent = label;
+  }
   showSel('dosya'); showSel('rota');
+
+  async function confirmPhysicalEk() {
+    const onayMetni = /emin\s*misiniz|fiziksel\s*ek.*ekle/i;
+    for (let tur = 0; tur < 20; tur++) {
+      const metinli = [...document.querySelectorAll('body *')].filter(n =>
+        !root.contains(n) && visible(n) && n.children.length <= 3 &&
+        n.textContent.trim().length > 0 && n.textContent.trim().length < 260 &&
+        onayMetni.test(n.textContent.replace(/\s+/g, ' '))
+      );
+      if (metinli.length) {
+        const dugum = metinli.sort((a,b) => a.textContent.length-b.textContent.length)[0];
+        let scope = dugum, buttons = [];
+        for (let k = 0; k < 8 && scope; k++, scope = scope.parentElement) {
+          buttons = [...scope.querySelectorAll('button,[role="button"],.dx-button,input[type="button"]')].filter(visible);
+          if (buttons.some(b => /^(onayla|evet|tamam|yes|ok)$/i.test((b.innerText || b.value || b.textContent || '').replace(/\s+/g,' ').trim()))) break;
+        }
+        const ok = buttons.find(b => /^(onayla|evet|tamam|yes|ok)$/i.test((b.innerText || b.value || b.textContent || '').replace(/\s+/g,' ').trim()));
+        const vazgec = buttons.find(b => /^(vazgeç|iptal|hayır|cancel|no)$/i.test((b.innerText || b.value || b.textContent || '').replace(/\s+/g,' ').trim()));
+        if (ok) {
+          dbg('FİZİKSEL EK ONAY PENCERESİ bulundu; Onayla seçiliyor.');
+          clk(ok);
+          await sleep(1100);
+          return true;
+        }
+        if (vazgec) {
+          dbg('FİZİKSEL EK onay penceresi bulundu ancak Onayla düğmesi tespit edilemedi.');
+          return false;
+        }
+      }
+      await sleep(250);
+    }
+    // Bazı EBYS sürümlerinde onay penceresi gösterilmez; bu durumda devam edilir.
+    dbg('FİZİKSEL EK için ayrı bir onay penceresi görünmedi.');
+    return true;
+  }
 
   async function addEk() {
     const re = /^Ekler\s*\(\d+\)$/;
@@ -970,11 +1017,23 @@
     clk(btn); await sleep(600);
     const it = findText(/^Fiziksel\s*Ek/i);
     if (!it) { dbg('"Fiziksel Ek" menü öğesi bulunamadı (3 nokta: ' + btn.outerHTML.slice(0, 200) + ')'); return false; }
-    clk(it); await sleep(900);
-    const ins = [...document.querySelectorAll('input')].filter(i => !root.contains(i) && visible(i) && (leaf.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const target = ins.find(i => i.value === '') || ins[0];
-    if (!target) { dbg('Ek açıklama kutusu bulunamadı'); return false; }
-    setNative(target, $('x-ek').value); saveDefaults(); return true;
+    clk(it); await sleep(350);
+    if (!(await confirmPhysicalEk())) return false;
+    let target = null;
+    for (let i = 0; i < 20 && !target; i++) {
+      const ins = [...document.querySelectorAll('input,textarea')].filter(el =>
+        !root.contains(el) && visible(el) &&
+        !['hidden','checkbox','radio','button','file'].includes(el.type) &&
+        (leaf.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+      target = ins.find(el => !String(el.value || '').trim()) || ins[0] || null;
+      if (!target) await sleep(250);
+    }
+    if (!target) { dbg('Onaydan sonra fiziksel ek açıklama alanı bulunamadı'); return false; }
+    setNative(target, $('x-ek').value);
+    await sleep(300);
+    dbg('FİZİKSEL EK: onay verildi, açıklama alanı dolduruldu.');
+    saveDefaults(); return true;
   }
 
   async function metinKonu() { await fillMetin(false); await sleep(300); fillKonu(); }
@@ -1055,6 +1114,11 @@
     $('x-import').style.display = 'block';
     $('x-is-onizleme').style.display = 'none';
     $('x-is-aktar').style.display = 'none';
+    $('x-is-dq').value = get('dq', '');
+    $('x-is-rq').value = get('rq', '');
+    $('x-is-dl').style.display = 'none';
+    $('x-is-rl').style.display = 'none';
+    showSel('dosya'); showSel('rota');
     $('x-is-durum').textContent = '';
   }
   function isTakipKoduOku(kod) {
@@ -1074,6 +1138,22 @@
     return data;
   }
   $('x-import-back').onclick = showHome;
+  $('x-is-dq').oninput = () => set('dq', $('x-is-dq').value);
+  $('x-is-rq').oninput = () => set('rq', $('x-is-rq').value);
+  $('x-is-dsec').onclick = async () => {
+    const q = $('x-is-dq').value.trim();
+    if (!q || !(await pick('dosya', q))) { $('x-is-durum').textContent = 'Standart Dosya Planı seçilemedi. Kod veya adı kontrol edin.'; return; }
+    set('dq', q); set('sel_dosya', q); showSel('dosya');
+    $('x-is-durum').textContent = 'Standart Dosya Planı seçildi.';
+  };
+  $('x-is-rsec').onclick = async () => {
+    const q = $('x-is-rq').value.trim();
+    if (!q || !(await pick('rota', q))) { $('x-is-durum').textContent = 'Rota seçilemedi. EBYS rota adını kontrol edin.'; return; }
+    set('rq', q); set('sel_rota', q); showSel('rota');
+    $('x-is-durum').textContent = 'Rota seçildi.';
+  };
+  $('x-is-dlist').onclick = () => listInto('dosya', $('x-is-dq').value.trim(), $('x-is-dl'));
+  $('x-is-rlist').onclick = () => listInto('rota', $('x-is-rq').value.trim(), $('x-is-rl'));
   $('x-is-oku').onclick = () => {
     try {
       isTakipVerisi = isTakipKoduOku($('x-is-kod').value);
@@ -1110,6 +1190,16 @@
     $('x-is-durum').textContent = 'Aktarım başladı...';
     $('x-dbg').value = '';
     try {
+      const dosyaQ = $('x-is-dq').value.trim();
+      const rotaQ = $('x-is-rq').value.trim();
+      if (!dosyaQ) throw new Error('Aktarımdan önce Standart Dosya Planı seçmelisiniz.');
+      if (!rotaQ) throw new Error('Aktarımdan önce Rota seçmelisiniz.');
+      $('x-is-durum').textContent = 'Standart Dosya Planı seçiliyor...';
+      if (!(await pick('dosya', dosyaQ))) throw new Error('Standart Dosya Planı EBYS ekranında seçilemedi.');
+      set('dq', dosyaQ); set('sel_dosya', dosyaQ); showSel('dosya');
+      $('x-is-durum').textContent = 'Rota seçiliyor...';
+      if (!(await pick('rota', rotaQ))) throw new Error('Rota EBYS ekranında seçilemedi.');
+      set('rq', rotaQ); set('sel_rota', rotaQ); showSel('rota');
       commitVal(konu, d.subject);
       $('x-ek').value = d.attachment || '1 adet dosya';
       const ekOk = await addEk();
