@@ -207,17 +207,20 @@
           const resultD = async () => {
             const exists = leafD(/^bursa kadastro müdürlüğü$/i);
             if (exists.length) return {ok:true,log:'Kurum zaten bu çerçevede listede.'};
-            const heads = leafD(/^dağıtımlar(?:\s*\(\d+\))?$/i);
-            if (!heads.length) return {ok:false,log:'Bu çerçevede DAĞITIMLAR başlığı yok.'};
-            const h = heads.sort((a,b)=>a.querySelectorAll('*').length-b.querySelectorAll('*').length)[0];
-            let p=h, btn=null;
-            for(let k=0;k<10&&p&&!btn;k++,p=p.parentElement){
-              const bs=[...p.querySelectorAll('button,a,[role=button],.dx-button,.dx-icon')].filter(visD);
-              btn=bs.find(b=>/dağıtım|kurum|ekle|yeni/i.test((b.getAttribute('aria-label')||'')+' '+(b.title||''))) ||
-                  bs.find(b=>!normD(b.textContent) || b.querySelector('svg,i,[class*=icon]'));
+            // F12 ile doğrulanan EBYS kurum dağıtım açılır düğmesini doğrudan hedefle.
+            let btn = [...document.querySelectorAll('.dx-dropdownbutton-action[aria-haspopup="listbox"]')]
+              .filter(visD)
+              .find(b => b.querySelector('.fa-store') || b.querySelector('.dx-icon-spindown'));
+            if (!btn) {
+              const heads = leafD(/^dağıtımlar(?:\\s*\\(\\d+\\))?$/i);
+              if (!heads.length) return {ok:false,log:'Bu çerçevede kurum dağıtım açılır düğmesi bulunamadı.'};
+              let p=heads[0];
+              for(let k=0;k<10&&p&&!btn;k++,p=p.parentElement) {
+                btn=[...p.querySelectorAll('.dx-dropdownbutton-action[aria-haspopup="listbox"]')].find(visD);
+              }
             }
-            if(!btn) return {ok:false,log:'Başlık bulundu fakat yanındaki ekleme simgesi bu çerçevede bulunamadı: '+h.outerHTML.slice(0,500)};
-            clickD(btn); await waitD(500);
+            if(!btn) return {ok:false,log:'DAĞITIMLAR alanında kurum açılır düğmesi bulunamadı.'};
+            if(btn.getAttribute('aria-expanded') !== 'true') { clickD(btn); await waitD(500); }
             let opt=leafD(/^kurum\s*\/?\s*kuruluş$/i)[0];
             if(!opt) return {ok:false,log:'Ekle menüsü açıldı fakat Kurum/Kuruluş seçeneği bulunamadı.'};
             clickD(opt); await waitD(600);
@@ -1247,7 +1250,7 @@
   };
   // İş-Takip aktarımı: dağıtım aramasını ana belge dahil tüm iç çerçevelerde yürüt.
   async function addBursaKadastroDagitimi() {
-    const rs = await rpc({ t: 'dagitim' }, 9000, bucket => bucket.some(x => x && x.dagitim));
+    const rs = await rpc({ t: 'dagitim' }, 9000, bucket => bucket.some(x => x && x.dagitim && x.ok));
     const done = rs.find(x => x && x.dagitim && x.ok);
     if (done) { dbg('DAĞITIM: ' + done.log); return true; }
     const logs = rs.filter(x => x && x.dagitim).map(x => x.log);
