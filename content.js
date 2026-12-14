@@ -229,14 +229,25 @@
             if(yer.getAttribute('aria-expanded') !== 'true') { clickD(yer); await waitD(700); }
             await waitD(500);
             // Kurum ağacı penceresindeki gerçek arama alanı (Angular).
-            const searchBox = [...document.querySelectorAll('input[placeholder="Hiyerarşi içinde arama yap"]')].find(visD);
+            const searchBox = [...document.querySelectorAll('input[placeholder="Hiyerarşi içinde arama yap"], input[aria-label="Hiyerarşi içinde arama yap"]')].find(visD);
             if(!searchBox) return {ok:false,log:'Kurum ağacı açıldı ancak Hiyerarşi içinde arama yap kutusu bulunamadı.'};
+            // Angular arama alanı: değeri tek seferde atamak yerine gerçek yazma olaylarını karakter karakter üret.
             const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
-            setter.call(searchBox,'BURSA KADASTRO MÜDÜRLÜĞÜ');
-            searchBox.dispatchEvent(new Event('input',{bubbles:true}));
+            searchBox.focus();
+            setter.call(searchBox,'');
+            searchBox.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward',data:null}));
+            const aranan = 'BURSA KADASTRO MÜDÜRLÜĞÜ';
+            for (const ch of aranan) {
+              setter.call(searchBox,searchBox.value + ch);
+              searchBox.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:ch}));
+              searchBox.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,key:ch}));
+              await waitD(35);
+            }
             searchBox.dispatchEvent(new Event('change',{bubbles:true}));
-            searchBox.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,key:'U'}));
-            await waitD(1200);
+            await waitD(1800);
+            if (normD(searchBox.value) !== normD(aranan)) {
+              return {ok:false,log:'Arama kutusuna yazma doğrulanamadı. Kutudaki değer: "'+searchBox.value+'" (beklenen: "'+aranan+'").'};
+            }
             let hit = [...document.querySelectorAll('li[role="treeitem"][aria-label]')]
               .find(li => normD(li.getAttribute('aria-label')).includes('bursa kadastro müdürlüğü'));
             if(!hit) {
