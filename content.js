@@ -224,19 +224,23 @@
             let opt=leafD(/^kurum\s*\/?\s*kuruluş$/i)[0];
             if(!opt) return {ok:false,log:'Ekle menüsü açıldı fakat Kurum/Kuruluş seçeneği bulunamadı.'};
             clickD(opt); await waitD(600);
-            let yer=leafD(/^dağıtım yeri seçiniz$/i)[0];
-            if(!yer) return {ok:false,log:'Kurum/Kuruluş seçildi fakat Dağıtım Yeri Seçiniz alanı bulunamadı.'};
-            clickD(yer); await waitD(600);
-            const ins=[...document.querySelectorAll('input')].filter(i=>visD(i)&&!['hidden','checkbox','radio','button','file'].includes(i.type));
-            const inp=ins.find(i=>/ara|kurum|hiyerarşi|dağıtım/i.test([i.placeholder,i.getAttribute('aria-label'),i.id,i.name].join(' ')))||ins.find(i=>document.activeElement===i);
-            if(!inp) return {ok:false,log:'Kurum seçim penceresi açıldı fakat arama kutusu bulunamadı.'};
-            const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
-            setter.call(inp,'Bursa Kadastro'); inp.dispatchEvent(new Event('input',{bubbles:true})); inp.dispatchEvent(new Event('change',{bubbles:true}));
-            await waitD(900);
-            const hit=leafD(/^bursa kadastro müdürlüğü$/i)[0];
-            if(!hit) return {ok:false,log:'Arama yapıldı fakat Bursa Kadastro Müdürlüğü sonucu bu çerçevede görünmedi.'};
-            clickD(hit); await waitD(700);
-            return {ok:true,log:'Bursa Kadastro Müdürlüğü seçildi ('+location.href.slice(0,100)+').'};
+            const yer = [...document.querySelectorAll('input[placeholder="Dağıtım Yeri Seçiniz"][role="combobox"]')].find(visD);
+            if(!yer) return {ok:false,log:'Kurum/Kuruluş seçildi fakat Dağıtım Yeri Seçiniz açılır alanı bulunamadı.'};
+            // Bu alan readonly DevExtreme combobox; içine yazılmaz, kurum ağacı açılır.
+            if(yer.getAttribute('aria-expanded') !== 'true') { clickD(yer); await waitD(700); }
+            await waitD(500);
+            // EBYS ağaç yapısında Bursa Kadastro, Tapu ve Kadastro IV. Bölge Müdürlüğü altında.
+            let hit = [...document.querySelectorAll('li[role="treeitem"][aria-label]')]
+              .find(li => normD(li.getAttribute('aria-label')) === 'bursa kadastro müdürlüğü');
+            if(!hit) {
+              hit = [...document.querySelectorAll('li[role="treeitem"]')]
+                .find(li => normD(li.querySelector('.ilgiliYerAdi')?.textContent).replace(/\\s*\\(\\d+\\)\\s*/g,' ').trim() === 'bursa kadastro müdürlüğü');
+            }
+            if(!hit) return {ok:false,log:'Kurum ağacı açıldı fakat BURSA KADASTRO MÜDÜRLÜĞÜ düğümü bulunamadı. Arama alanı değil, kurum ağacı kontrol edilmeli.'};
+            const target = hit.querySelector('div[role="button"]') || hit.querySelector('.ilgiliYerAdi') || hit;
+            clickD(target); await waitD(900);
+            return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ kurum ağacından seçildi (98473618).'};
+          
           };
           try { const rr=await resultD(); window.top.postMessage({ebysx:2,id:m.id,r:{fid:FID,dagitim:true,...rr}},'*'); }
           catch(err){ window.top.postMessage({ebysx:2,id:m.id,r:{fid:FID,dagitim:true,ok:false,log:'Çerçeve işlem hatası: '+(err.message||String(err))}},'*'); }
