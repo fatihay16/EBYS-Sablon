@@ -1200,9 +1200,9 @@
   // Yalnızca İş-Takip aktarımında Bursa Kadastro Müdürlüğü dağıtımını ekler.
   async function addBursaKadastroDagitimi() {
     const kurum = 'Bursa Kadastro Müdürlüğü';
-    const norm = v => String(v || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
+    const norm = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
     const leafExact = (re) => [...document.querySelectorAll('body *')].find(n =>
-      !root.contains(n) && visible(n) && n.children.length === 0 && re.test((n.textContent || '').replace(/\\s+/g, ' ').trim())
+      !root.contains(n) && visible(n) && n.children.length === 0 && re.test((n.textContent || '').replace(/\s+/g, ' ').trim())
     );
     // Aynı dağıtım önceden ekliyse tekrar ekleme.
     const already = [...document.querySelectorAll('body *')].some(n =>
@@ -1221,7 +1221,7 @@
     if (!menuBtn) { dbg('DAĞITIM: DAĞITIMLAR yanındaki kurum ekleme simgesi bulunamadı.'); return false; }
     clk(menuBtn); await sleep(500);
 
-    let kurumSec = leafExact(/^Kurum\\s*\\/\\s*Kuruluş$/i) || leafExact(/^Kurum Kuruluş$/i);
+    let kurumSec = leafExact(/^Kurum\s*\/\s*Kuruluş$/i) || leafExact(/^Kurum Kuruluş$/i);
     if (!kurumSec) { dbg('DAĞITIM: Açılan seçeneklerde Kurum/Kuruluş bulunamadı.'); return false; }
     clk(kurumSec); await sleep(700);
 
