@@ -207,20 +207,19 @@
           const resultD = async () => {
             const exists = leafD(/^bursa kadastro müdürlüğü$/i);
             if (exists.length) return {ok:true,log:'Kurum zaten bu çerçevede listede.'};
-            // F12 ile doğrulanan EBYS kurum dağıtım açılır düğmesini doğrudan hedefle.
-            let btn = [...document.querySelectorAll('.dx-dropdownbutton-action[aria-haspopup="listbox"]')]
+            // Dağıtımlar accordion başlığı: kullanıcı F12 ile aria-controls=GidecegiYerler olarak doğruladı.
+            const acc = [...document.querySelectorAll('button.accordion-button[aria-controls="GidecegiYerler"]')]
+              .find(visD);
+            if (!acc) return {ok:false,log:'Bu çerçevede Dağıtımlar accordion başlığı (aria-controls=GidecegiYerler) bulunamadı.'};
+            if (acc.getAttribute('aria-expanded') !== 'true') { clickD(acc); await waitD(500); }
+            const panel = document.getElementById('GidecegiYerler');
+            if (!panel) return {ok:false,log:'Dağıtımlar başlığı bulundu ancak GidecegiYerler paneli bulunamadı.'};
+            // Panel içindeki kurum ekleme dropdown'u.
+            let btn = [...panel.querySelectorAll('.dx-dropdownbutton-action[aria-haspopup="listbox"]')]
               .filter(visD)
               .find(b => b.querySelector('.fa-store') || b.querySelector('.dx-icon-spindown'));
-            if (!btn) {
-              const heads = leafD(/^dağıtımlar(?:\\s*\\(\\d+\\))?$/i);
-              if (!heads.length) return {ok:false,log:'Bu çerçevede kurum dağıtım açılır düğmesi bulunamadı.'};
-              let p=heads[0];
-              for(let k=0;k<10&&p&&!btn;k++,p=p.parentElement) {
-                btn=[...p.querySelectorAll('.dx-dropdownbutton-action[aria-haspopup="listbox"]')].find(visD);
-              }
-            }
-            if(!btn) return {ok:false,log:'DAĞITIMLAR alanında kurum açılır düğmesi bulunamadı.'};
-            if(btn.getAttribute('aria-expanded') !== 'true') { clickD(btn); await waitD(500); }
+            if (!btn) return {ok:false,log:'Dağıtımlar paneli açıldı ancak içindeki kurum ekleme düğmesi bulunamadı.'};
+            if (btn.getAttribute('aria-expanded') !== 'true') { clickD(btn); await waitD(500); }
             let opt=leafD(/^kurum\s*\/?\s*kuruluş$/i)[0];
             if(!opt) return {ok:false,log:'Ekle menüsü açıldı fakat Kurum/Kuruluş seçeneği bulunamadı.'};
             clickD(opt); await waitD(600);
