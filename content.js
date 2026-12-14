@@ -205,12 +205,20 @@
           const leafD = re => [...document.querySelectorAll('body *')].filter(n => visD(n) && n.children.length <= 1 && re.test(normD(n.textContent)));
           const waitD = ms => new Promise(r => setTimeout(r,ms));
           const resultD = async () => {
+            // Ağaç zaten açılmışsa accordion başlığını aramadan hedef kurumu doğrudan seç.
+            const treeNow = document.querySelector('#ilgiliyertreeView');
+            const targetNow = treeNow?.querySelector('li[role="treeitem"][data-item-id="98473618"]');
+            if (targetNow && visD(targetNow)) {
+              const clickTarget = targetNow.querySelector('div[role="button"]') || targetNow.querySelector('.ilgiliYerAdi') || targetNow;
+              clickD(clickTarget); await waitD(900);
+              return {ok:true,log:'Açık kurum ağacından BURSA KADASTRO MÜDÜRLÜĞÜ seçildi (98473618).'};
+            }
             const exists = leafD(/^bursa kadastro müdürlüğü$/i);
             if (exists.length) return {ok:true,log:'Kurum zaten bu çerçevede listede.'};
-            // Dağıtımlar accordion başlığı: kullanıcı F12 ile aria-controls=GidecegiYerler olarak doğruladı.
-            const acc = [...document.querySelectorAll('button.accordion-button[aria-controls="GidecegiYerler"]')]
-              .find(visD);
-            if (!acc) return {ok:false,log:'Bu çerçevede Dağıtımlar accordion başlığı (aria-controls=GidecegiYerler) bulunamadı.'};
+            // Dağıtımlar accordion başlığı: aria-controls yanında metin ve panel ilişkisiyle de ara.
+            const acc = [...document.querySelectorAll('button.accordion-button[aria-controls="GidecegiYerler"], button[aria-controls="GidecegiYerler"], button[data-bs-target="#GidecegiYerler"]')]
+              .find(b => visD(b) && /dağıtım/i.test(normD(b.textContent)));
+            if (!acc) return {ok:false,log:'Bu çerçevede Dağıtımlar başlığı bulunamadı. GidecegiYerler paneli=' + !!document.getElementById('GidecegiYerler') + ', kurum ağacı=' + !!document.querySelector('#ilgiliyertreeView') + ', belge başlıkları=' + [...document.querySelectorAll('button.accordion-button')].map(b => normD(b.textContent)).slice(0,8).join(' | ')};
             if (acc.getAttribute('aria-expanded') !== 'true') { clickD(acc); await waitD(500); }
             const panel = document.getElementById('GidecegiYerler');
             if (!panel) return {ok:false,log:'Dağıtımlar başlığı bulundu ancak GidecegiYerler paneli bulunamadı.'};
@@ -391,7 +399,7 @@
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
     <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
-    <h4>Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace"></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button>
+    <h4>Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace;user-select:text;-webkit-user-select:text;cursor:text;pointer-events:auto" readonly></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button>
     <h4>Standart Dosya Planı</h4>
     <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
     <div class="ebysx-list" id="x-dl"></div><div class="ebysx-sel" id="x-dsel"></div>
