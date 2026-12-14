@@ -6,7 +6,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://ebysweb.belediye.gov.tr/*"
+        "https://ebysweb.belediye.gov.tr/*",
+        "https://*.belediye.gov.tr/*"
       ],
       "js": [
         "richedit_hook.js"
@@ -17,7 +18,8 @@
     },
     {
       "matches": [
-        "https://ebysweb.belediye.gov.tr/*"
+        "https://ebysweb.belediye.gov.tr/*",
+        "https://*.belediye.gov.tr/*"
       ],
       "js": [
         "content.js"
@@ -32,7 +34,8 @@
     "scripting"
   ],
   "host_permissions": [
-    "https://ebysweb.belediye.gov.tr/*"
+    "https://ebysweb.belediye.gov.tr/*",
+    "https://*.belediye.gov.tr/*"
   ],
   "background": {
     "service_worker": "background.js"
