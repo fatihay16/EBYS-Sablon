@@ -1293,7 +1293,7 @@
       await sleep(900);
       const ok = await fillMetin(true, false, d.body);
       $('x-is-durum').textContent = ok
-        ? 'Aktarım tamamlandı. Konu, ek, Evrak ada/parsel üst verisi ve üstyazı metni EBYS ekranına aktarıldı.'
+        ? 'Aktarım tamamlandı. Konu, fiziksel ek, Bursa Kadastro Müdürlüğü dağıtımı, Evrak ada/parsel üst verisi ve üstyazı metni EBYS ekranına aktarıldı.'
         : 'Konu ve ek bilgileri aktarıldı; üstyazı metni RichEdit alanına yazılamadı.\n\n' + $('x-dbg').value.slice(-2200);
     } catch (e) {
       $('x-is-durum').textContent = 'Aktarım sırasında hata: ' + (e && e.message ? e.message : String(e));
