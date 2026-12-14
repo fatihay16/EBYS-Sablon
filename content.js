@@ -1197,6 +1197,65 @@
       $('x-is-durum').textContent = 'Kod okunamadı: ' + (e && e.message ? e.message : String(e));
     }
   };
+  // Yalnızca İş-Takip aktarımında Bursa Kadastro Müdürlüğü dağıtımını ekler.
+  async function addBursaKadastroDagitimi() {
+    const kurum = 'Bursa Kadastro Müdürlüğü';
+    const norm = v => String(v || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
+    const leafExact = (re) => [...document.querySelectorAll('body *')].find(n =>
+      !root.contains(n) && visible(n) && n.children.length === 0 && re.test((n.textContent || '').replace(/\\s+/g, ' ').trim())
+    );
+    // Aynı dağıtım önceden ekliyse tekrar ekleme.
+    const already = [...document.querySelectorAll('body *')].some(n =>
+      !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent) === norm(kurum)
+    );
+    if (already) { dbg('DAĞITIM: Bursa Kadastro Müdürlüğü zaten listede; tekrar eklenmedi.'); return true; }
+
+    let baslik = leafExact(/^DAĞITIMLAR$/i);
+    if (!baslik) { dbg('DAĞITIM: DAĞITIMLAR başlığı bulunamadı.'); return false; }
+    let p = baslik, menuBtn = null;
+    for (let k = 0; k < 7 && p && !menuBtn; k++, p = p.parentElement) {
+      menuBtn = [...p.querySelectorAll('button,a,[role=button]')].find(b =>
+        visible(b) && (!b.textContent.trim() || /dağıtım|kurum|ekle/i.test(b.getAttribute('aria-label') || b.title || ''))
+      );
+    }
+    if (!menuBtn) { dbg('DAĞITIM: DAĞITIMLAR yanındaki kurum ekleme simgesi bulunamadı.'); return false; }
+    clk(menuBtn); await sleep(500);
+
+    let kurumSec = leafExact(/^Kurum\\s*\\/\\s*Kuruluş$/i) || leafExact(/^Kurum Kuruluş$/i);
+    if (!kurumSec) { dbg('DAĞITIM: Açılan seçeneklerde Kurum/Kuruluş bulunamadı.'); return false; }
+    clk(kurumSec); await sleep(700);
+
+    let yer = leafExact(/^Dağıtım Yeri Seçiniz$/i);
+    if (!yer) { dbg('DAĞITIM: "Dağıtım Yeri Seçiniz" alanı bulunamadı.'); return false; }
+    clk(yer); await sleep(700);
+
+    const searchInputs = [...document.querySelectorAll('input')].filter(i =>
+      !root.contains(i) && visible(i) && !['hidden','checkbox','radio','button','file'].includes(i.type)
+    );
+    let search = searchInputs.find(i => /hiyerarşi|ara|kurum|dağıtım/i.test([
+      i.placeholder, i.getAttribute('aria-label'), i.name, i.id
+    ].filter(Boolean).join(' ')));
+    if (!search) search = searchInputs.find(i => document.activeElement === i) || null;
+    if (!search) { dbg('DAĞITIM: Kurum hiyerarşisi arama alanı bulunamadı.'); return false; }
+    setNative(search, 'bursa kadastro'); await sleep(1000);
+
+    let sonuc = leafExact(/^Bursa Kadastro Müdürlüğü$/i);
+    if (!sonuc) sonuc = leafExact(/^BURSA KADASTRO MÜDÜRLÜĞÜ$/i);
+    if (!sonuc) {
+      const yak = [...document.querySelectorAll('body *')].filter(n =>
+        !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent).includes('bursa kadastro')
+      ).slice(0, 8).map(n => n.tagName + '.' + String(n.className).slice(0, 35) + ' "' + (n.textContent || '').trim().slice(0, 70) + '"');
+      dbg('DAĞITIM: Bursa Kadastro Müdürlüğü arama sonucunda bulunamadı. SONUÇLAR=' + yak.join(' | '));
+      return false;
+    }
+    clk(sonuc); await sleep(900);
+    const eklendi = [...document.querySelectorAll('body *')].some(n =>
+      !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent) === norm(kurum)
+    );
+    dbg(eklendi ? 'DAĞITIM: Bursa Kadastro Müdürlüğü eklendi.' : 'DAĞITIM: Kurum seçildi ancak dağıtım listesinde doğrulanamadı.');
+    return eklendi;
+  }
+
   $('x-is-aktar').onclick = async () => {
     const d = isTakipVerisi;
     if (!d) return;
@@ -1223,6 +1282,10 @@
       $('x-ek').value = d.attachment || '1 adet dosya';
       const ekOk = await addEk(true);
       if (!ekOk) throw new Error('Fiziksel ek eklenemedi. EBYS ekranındaki Ekler bölümünü kontrol edin.');
+      await sleep(700);
+      $('x-is-durum').textContent = 'Bursa Kadastro Müdürlüğü dağıtıma ekleniyor...';
+      const dagitimOk = await addBursaKadastroDagitimi();
+      if (!dagitimOk) throw new Error('Bursa Kadastro Müdürlüğü dağıtıma eklenemedi. DAĞITIMLAR bölümünü kontrol edin.');
       await sleep(900);
       const ilk = d.parcels[0];
       const evrakOk = await fillEvrak(ilk.ada || '0', ilk.parsel);
