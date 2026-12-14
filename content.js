@@ -1210,7 +1210,7 @@
     );
     if (already) { dbg('DAĞITIM: Bursa Kadastro Müdürlüğü zaten listede; tekrar eklenmedi.'); return true; }
 
-    let baslik = leafExact(/^DAĞITIMLAR$/i);
+    let baslik = leafExact(/^DAĞITIMLAR(?:\s*\(\d+\))?$/i);
     if (!baslik) { dbg('DAĞITIM: DAĞITIMLAR başlığı bulunamadı.'); return false; }
     let p = baslik, menuBtn = null;
     for (let k = 0; k < 7 && p && !menuBtn; k++, p = p.parentElement) {
