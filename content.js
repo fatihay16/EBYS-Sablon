@@ -192,7 +192,7 @@
       try {
         if (m.t === 'probe') window.top.postMessage({ ebysx: 2, id: m.id, r: probeLocal() }, '*');
         else if (m.t === 'dagitim') {
-          const normD = v => String(v || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
+          const normD = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
           const visD = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
           const clickD = el => {
             el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -207,7 +207,7 @@
           const resultD = async () => {
             const exists = leafD(/^bursa kadastro müdürlüğü$/i);
             if (exists.length) return {ok:true,log:'Kurum zaten bu çerçevede listede.'};
-            const heads = leafD(/^dağıtımlar(?:\\s*\\(\\d+\\))?$/i);
+            const heads = leafD(/^dağıtımlar(?:\s*\(\d+\))?$/i);
             if (!heads.length) return {ok:false,log:'Bu çerçevede DAĞITIMLAR başlığı yok.'};
             const h = heads.sort((a,b)=>a.querySelectorAll('*').length-b.querySelectorAll('*').length)[0];
             let p=h, btn=null;
@@ -218,7 +218,7 @@
             }
             if(!btn) return {ok:false,log:'Başlık bulundu fakat yanındaki ekleme simgesi bu çerçevede bulunamadı: '+h.outerHTML.slice(0,500)};
             clickD(btn); await waitD(500);
-            let opt=leafD(/^kurum\\s*\\/?\\s*kuruluş$/i)[0];
+            let opt=leafD(/^kurum\s*\/?\s*kuruluş$/i)[0];
             if(!opt) return {ok:false,log:'Ekle menüsü açıldı fakat Kurum/Kuruluş seçeneği bulunamadı.'};
             clickD(opt); await waitD(600);
             let yer=leafD(/^dağıtım yeri seçiniz$/i)[0];
