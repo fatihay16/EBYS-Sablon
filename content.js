@@ -1296,7 +1296,10 @@
         ? 'Aktarım tamamlandı. Konu, fiziksel ek, Bursa Kadastro Müdürlüğü dağıtımı, Evrak ada/parsel üst verisi ve üstyazı metni EBYS ekranına aktarıldı.'
         : 'Konu ve ek bilgileri aktarıldı; üstyazı metni RichEdit alanına yazılamadı.\n\n' + $('x-dbg').value.slice(-2200);
     } catch (e) {
-      $('x-is-durum').textContent = 'Aktarım sırasında hata: ' + (e && e.message ? e.message : String(e));
+      const hata = e && e.message ? e.message : String(e);
+      const teshis = String($('x-dbg').value || '').trim();
+      $('x-is-durum').textContent = 'Aktarım sırasında hata: ' + hata +
+        (teshis ? '\\n\\nOtomatik teşhis:\\n' + teshis.slice(-1800) : '');
     } finally {
       $('x-is-aktar').disabled = false;
     }
