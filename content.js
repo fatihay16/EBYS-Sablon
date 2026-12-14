@@ -191,6 +191,66 @@
       for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage(m, '*'); } catch (_) {} }
       try {
         if (m.t === 'probe') window.top.postMessage({ ebysx: 2, id: m.id, r: probeLocal() }, '*');
+        else if (m.t === 'ilgi') {
+          const reply = r => window.top.postMessage({ ebysx: 2, id: m.id, r: { fid: FID, ilgi: true, n: 0, ...r } }, '*');
+          try {
+            const el = document.documentElement;
+            const normI = v => String(v || '').replace(/\s+/g, ' ').trim();
+            const visI = x => { const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+            const waitI = ms => new Promise(r2 => setTimeout(r2, ms));
+            const askGelen = () => {
+              el.setAttribute('data-ebysx-net-q', JSON.stringify({ kind: 'gelen' }));
+              el.removeAttribute('data-ebysx-net-r');
+              document.dispatchEvent(new Event('ebysx-net-find'));
+              try { return (JSON.parse(el.getAttribute('data-ebysx-net-r') || 'null') || {}).gelen || []; } catch (_) { return []; }
+            };
+            const RE = /(\d{2}\.\d{2}\.\d{4})\s+tarihli\s+(?!ve\s)/i;
+            const inputs = [...document.querySelectorAll('dx-sortable input.form-control[maxlength="255"]')].filter(i => visI(i) && RE.test(i.value) && !/kayıt sayılı/i.test(i.value));
+            if (!inputs.length) { reply({ ok: true, log: 'düzeltilecek ilgi yok' }); }
+            else {
+              const trTarih = iso => { const mm = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return mm ? mm[3] + '.' + mm[2] + '.' + mm[1] : ''; };
+              const noFor = tarih => { const s2 = [...new Set(askGelen().filter(g => trTarih(g.tarih) === tarih).map(g => g.no))]; return s2; };
+              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              const logs = []; let done = 0;
+              for (const inp of inputs) {
+                const tarih = RE.exec(inp.value)[1];
+                let nos = noFor(tarih);
+                if (!nos.length) {
+                  // EBYS evrak ayrıntısını henüz çekmediyse: göz düğmesini aç, yanıt gelince kapat.
+                  const row = inp.closest('div.d-flex.justify-content-center') || inp.parentElement;
+                  const eye = row && [...row.querySelectorAll('button[title="Önizleme"]')].find(visI);
+                  if (eye) {
+                    eye.click();
+                    for (let k = 0; k < 40 && !nos.length; k++) { await waitI(150); nos = noFor(tarih); }
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+                    await waitI(400);
+                    const cb = [...document.querySelectorAll('.btn-close, button[aria-label="Kapat"], button[aria-label="Close"], button[title="Kapat"], .dx-closebutton')].filter(visI)[0];
+                    if (cb) { cb.click(); logs.push('ayrıntı penceresi kapatıldı'); }
+                    logs.push('göz düğmesiyle çekildi');
+                  } else logs.push('göz düğmesi bulunamadı');
+                }
+                if (nos.length !== 1) { logs.push(tarih + ': evrak no ' + (nos.length ? 'birden fazla (' + nos.join(',') + ')' : 'bulunamadı') + ', cümle değiştirilmedi'); continue; }
+                const yeni = inp.value.replace(RE, '$1 tarihli ve ' + nos[0] + ' kayıt sayılı ');
+                inp.focus();
+                setter.call(inp, yeni);
+                inp.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: null }));
+                inp.dispatchEvent(new Event('change', { bubbles: true }));
+                inp.dispatchEvent(new Event('blur', { bubbles: true }));
+                logs.push('"' + yeni + '"'); done++;
+              }
+              reply({ ok: done === inputs.length, n: done, total: inputs.length, log: logs.join(' | ') });
+            }
+          } catch (err) { reply({ ok: false, log: 'hata: ' + (err.message || String(err)) }); }
+        }
+        else if (m.t === 'net') {
+          const el = document.documentElement;
+          el.setAttribute('data-ebysx-net-q', JSON.stringify({ needle: m.needle }));
+          el.removeAttribute('data-ebysx-net-r');
+          document.dispatchEvent(new Event('ebysx-net-find'));
+          const raw = el.getAttribute('data-ebysx-net-r');
+          let rr; try { rr = raw ? JSON.parse(raw) : null; } catch (_) { rr = null; }
+          window.top.postMessage({ ebysx: 2, id: m.id, r: { fid: FID, net: true, url: location.href.slice(0, 100), mark: el.getAttribute('data-ebysx-net') || 'YOK', ...(rr || { nohook: true }) } }, '*');
+        }
         else if (m.t === 'dagitim') {
           const normD = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
           const visD = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
@@ -246,34 +306,88 @@
               return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ doğrudan kurum ağacından seçildi (98473618).'};
             }
             // Hedef satır DOM'da yoksa hiyerarşi aramasını kullan.
-            const searchBox = [...document.querySelectorAll('input[placeholder="Hiyerarşi içinde arama yap"], input[aria-label="Hiyerarşi içinde arama yap"]')].find(visD);
-            if(!searchBox) return {ok:false,log:'Kurum ağacı açıldı ancak BURSA KADASTRO satırı henüz yüklenmemiş ve arama kutusu bulunamadı.'};
-            // Angular arama alanı: değeri tek seferde atamak yerine gerçek yazma olaylarını karakter karakter üret.
+            const findSB = () => [...document.querySelectorAll('input[placeholder="Hiyerarşi içinde arama yap"], input[aria-label="Hiyerarşi içinde arama yap"]')].find(visD);
+            let searchBox = findSB();
+            const acLog = ['yer.aria-expanded=' + yer.getAttribute('aria-expanded')];
+            if (!searchBox) {   // açılır liste açılmadıysa sağdaki ok düğmesini dene
+              const okBtn = (yer.closest('.dx-dropdowneditor, .dx-texteditor, .dx-widget') || yer.parentElement)?.querySelector('.dx-dropdowneditor-button, .dx-dropdowneditor-icon, .dx-button');
+              if (okBtn) { clickD(okBtn); acLog.push('ok-düğmesi'); await waitD(900); searchBox = findSB(); } else acLog.push('ok-düğmesi-yok');
+            }
+            if (!searchBox) {   // klavye ile aç: Alt+Aşağı Ok
+              yer.focus();
+              yer.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowDown',code:'ArrowDown',keyCode:40,which:40,altKey:true}));
+              acLog.push('alt+aşağı'); await waitD(900); searchBox = findSB();
+            }
+            if (!searchBox) {   // son kez: alanı yeniden tıkla
+              clickD(yer); acLog.push('yeniden-tık'); await waitD(900); searchBox = findSB();
+            }
+            if(!searchBox) return {ok:false,log:'Kurum ağacı/arama kutusu açılamadı. Adımlar=' + acLog.join(',') + '; ağaç=' + !!document.querySelector('#ilgiliyertreeView') + '; popup=' + document.querySelectorAll('.dx-overlay-content').length + '; arama-placeholder-sayısı=' + document.querySelectorAll('input[placeholder*="Hiyerarşi"]').length};
             const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
-            searchBox.focus();
-            setter.call(searchBox,'');
-            searchBox.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward',data:null}));
-            const aranan = 'BURSA KADASTRO MÜDÜRLÜĞÜ';
-            for (const ch of aranan) {
-              setter.call(searchBox,searchBox.value + ch);
-              searchBox.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:ch}));
-              searchBox.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,key:ch}));
-              await waitD(35);
+            const findHit = () => {
+              const t = document.querySelector('#ilgiliyertreeView');
+              if (!t) return null;
+              const byId = t.querySelector('li[role="treeitem"][data-item-id="98473618"]');
+              if (byId && visD(byId)) return byId;
+              return [...t.querySelectorAll('li[role="treeitem"]')].find(li => visD(li) &&
+                normD(li.querySelector('.ilgiliYerAdi')?.textContent || li.getAttribute('aria-label')).startsWith('bursa kadastro müdürlüğü')) || null;
+            };
+            const waitHit = async ms => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const h = findHit(); if (h) return h; await waitD(150); } return null; };
+            const keyD = (el, type, key, code) => el.dispatchEvent(new KeyboardEvent(type,{bubbles:true,cancelable:true,key,code,keyCode:code,which:code}));
+            const typeInto = async txt => {
+              searchBox.focus();
+              setter.call(searchBox,'');
+              searchBox.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward',data:null}));
+              for (const ch of txt) {
+                keyD(searchBox,'keydown',ch,ch.charCodeAt(0));
+                setter.call(searchBox,searchBox.value + ch);
+                searchBox.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:ch}));
+                keyD(searchBox,'keyup',ch,ch.charCodeAt(0));
+                await waitD(35);
+              }
+              searchBox.dispatchEvent(new Event('change',{bubbles:true}));
+            };
+            // Arama düğmesi (büyüteç): arama kutusunun yanındaki, yıldız (favori) olmayan düğme.
+            const findSearchBtn = () => {
+              let box = searchBox.parentElement;
+              for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+                const bs = [...box.querySelectorAll('button')].filter(visD);
+                if (bs.length) {
+                  return bs.find(b => /search|magnif/i.test(b.innerHTML)) || bs.find(b => !/fa-star/i.test(b.innerHTML)) || null;
+                }
+              }
+              return null;
+            };
+            hit = null; const used = [];
+            for (const q of ['bursa kadastro', 'BURSA KADASTRO MÜDÜRLÜĞÜ']) {
+              await typeInto(q);
+              used.push('yaz:' + q);
+              hit = await waitHit(2000);
+              if (!hit) {                       // Enter ile aramayı tetikle
+                keyD(searchBox,'keydown','Enter',13); keyD(searchBox,'keypress','Enter',13); keyD(searchBox,'keyup','Enter',13);
+                used.push('Enter');
+                hit = await waitHit(2500);
+              }
+              if (!hit) {                       // büyüteç düğmesine tıkla
+                const sb = findSearchBtn();
+                if (sb) { clickD(sb); used.push('büyüteç'); hit = await waitHit(3500); }
+                else used.push('büyüteç-yok');
+              }
+              if (hit) break;
             }
-            searchBox.dispatchEvent(new Event('change',{bubbles:true}));
-            await waitD(1800);
-            if (normD(searchBox.value) !== normD(aranan)) {
-              return {ok:false,log:'Arama kutusuna yazma doğrulanamadı. Kutudaki değer: "'+searchBox.value+'" (beklenen: "'+aranan+'").'};
+            if(!hit) {
+              const gor = [...document.querySelectorAll('#ilgiliyertreeView li[role="treeitem"]')].filter(visD)
+                .slice(0,8).map(li => normD(li.querySelector('.ilgiliYerAdi')?.textContent || li.getAttribute('aria-label')).slice(0,40)).join(' | ');
+              return {ok:false,log:'Arama yapıldı ama BURSA KADASTRO MÜDÜRLÜĞÜ (98473618) satırı görünmedi. Adımlar=' + used.join(',') + '; kutu="' + searchBox.value + '"; görünen satırlar=' + (gor || 'yok')};
             }
-            hit = tree?.querySelector('li[role="treeitem"][data-item-id="98473618"]') ||
-              [...document.querySelectorAll('#ilgiliyertreeView li[role="treeitem"][aria-label]')]
-                .find(li => normD(li.getAttribute('aria-label')).includes('bursa kadastro müdürlüğü')) ||
-              [...document.querySelectorAll('#ilgiliyertreeView li[role="treeitem"]')]
-                .find(li => normD(li.querySelector('.ilgiliYerAdi')?.textContent).includes('bursa kadastro müdürlüğü'));
-            if(!hit) return {ok:false,log:'Arama yazıldı ancak kurum ağacında BURSA KADASTRO MÜDÜRLÜĞÜ (98473618) satırı bulunamadı.'};
-            const target = hit.querySelector('div[role="button"]') || hit.querySelector('.ilgiliYerAdi') || hit;
-            clickD(target); await waitD(900);
-            return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ kurum ağacından seçildi (98473618).'};
+            // Satırı seç: yıldız (favori) düğmesine değil, kurum adına tıkla. Seçim olunca açılır liste kapanır.
+            const cands = [hit.querySelector('.ilgiliYerAdi'), hit.querySelector('div[role="button"]:not(.favori *)'), hit.querySelector('.dx-treeview-item'), hit]
+              .filter(Boolean);
+            const secildi = () => !document.contains(searchBox) || !visD(searchBox);
+            for (const c of cands) {
+              clickD(c); await waitD(900);
+              if (secildi()) return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ aranıp seçildi (98473618). Adımlar=' + used.join(',')};
+            }
+            return {ok:false,log:'Satır bulundu ve tıklandı ama liste kapanmadı (seçim doğrulanamadı). Adımlar=' + used.join(',')};
           
           };
           try { const rr=await resultD(); window.top.postMessage({ebysx:2,id:m.id,r:{fid:FID,dagitim:true,...rr}},'*'); }
@@ -399,7 +513,7 @@
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
     <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
-    <h4>Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace;user-select:text;-webkit-user-select:text;cursor:text;pointer-events:auto" readonly></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button>
+    <h4 class="ebysx-sel" style="user-select:text;-webkit-user-select:text">Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace;user-select:text;-webkit-user-select:text;cursor:text;pointer-events:auto" readonly></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button><div style="margin-top:4px"><input type="text" id="x-net-q" placeholder="Evrak no (örn. 29542)" style="width:55%;box-sizing:border-box;padding:3px;border:1px solid #999;border-radius:4px"> <button class="act b" id="x-net" style="margin:2px 0">Ağda ara</button> <button class="act b" id="x-ilgi" style="margin:2px 0">İlgiyi düzelt</button></div>
     <h4>Standart Dosya Planı</h4>
     <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
     <div class="ebysx-list" id="x-dl"></div><div class="ebysx-sel" id="x-dsel"></div>
@@ -526,7 +640,7 @@
   $('ebysx-btn').onclick = () => { const p = $('ebysx-panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
   // panele tıklayınca editördeki imleç kaybolmasın
   root.querySelector('#ebysx-panel').addEventListener('mousedown', e => {
-    if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault();
+    if (!/INPUT|TEXTAREA/.test(e.target.tagName) && !(e.target.closest && e.target.closest('#x-is-durum,#x-dbg,.ebysx-sel'))) e.preventDefault();
   });
 
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -680,7 +794,7 @@
   async function rpc(msg, maxWait, until) {
     const id = Math.random().toString(36).slice(2), bucket = []; pending.set(id, bucket);
     for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage({ ebysx: 1, id, ...msg }, '*'); } catch (_) {} }
-    if (msg.t === 'dagitim') window.postMessage({ ebysx: 1, id, ...msg }, '*');
+    if (msg.t === 'dagitim' || msg.t === 'net' || msg.t === 'ilgi') window.postMessage({ ebysx: 1, id, ...msg }, '*');
     const t0 = Date.now();
     while (Date.now() - t0 < maxWait && !(until && until(bucket))) await sleep(100);
     pending.delete(id); return bucket;
@@ -1202,6 +1316,21 @@
   }
   $('x-cp').onclick = () => { const t = $('x-dbg'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } };
   $('x-clr').onclick = () => { $('x-dbg').value = ''; };
+  $('x-ilgi').onclick = async () => { try { await ilgiKayitSayisiEkle(); } catch (e) { dbg('İLGİ hata: ' + (e.message || e)); } try { navigator.clipboard.writeText($('x-dbg').value).catch(() => {}); } catch (_) {} };
+  $('x-net').onclick = async () => {
+    const needle = $('x-net-q').value.trim();
+    if (!needle) { dbg('AĞDA ARA: önce arayacak evrak numarasını yazın.'); return; }
+    let ver = '?'; try { ver = chrome.runtime.getManifest().version; } catch (_) {}
+    const rs = (await rpc({ t: 'net', needle }, 2500)).filter(r => r && r.net);
+    let out = 'EKLENTİ SÜRÜMÜ=' + ver + ' | q=' + needle + ' | yanıt veren çerçeve=' + rs.length;
+    for (const r of rs) {
+      out += '\nÇERÇEVE ' + r.url + ' | kanca=' + r.mark + ' | yakalanan JSON=' + (r.bufLen == null ? 'yok' : r.bufLen) + (r.err ? ' | HATA=' + r.err : '') + (r.nohook ? ' | kanca yanıt vermedi' : '');
+      if (r.urls && r.urls.length) out += '\n  son istekler: ' + r.urls.join(' || ');
+      for (const h of (r.result || [])) out += '\n  EŞLEŞME ' + h.method + ' ' + h.url + (h.req ? '\n  İSTEK=' + h.req : '') + (h.hits || []).map(x => '\n  ALAN=' + x.path + '\n  KOMŞU=' + JSON.stringify(x.komsu)).join('');
+    }
+    dbg(out);
+    try { navigator.clipboard.writeText($('x-dbg').value).catch(() => {}); } catch (_) {}
+  };
   $('x-dq').value = get('dq', ''); $('x-rq').value = get('rq', '');
   $('x-dq').oninput = () => set('dq', $('x-dq').value); $('x-rq').oninput = () => set('rq', $('x-rq').value);
   $('x-dsec').onclick = async () => { if (!(await pick('dosya', $('x-dq').value))) alert('Dosya planı seçilemedi'); };
@@ -1287,12 +1416,21 @@
     }
   };
   // İş-Takip aktarımı: dağıtım aramasını ana belge dahil tüm iç çerçevelerde yürüt.
+  // İlgi cümlesine "tarihli ve NNNN kayıt sayılı" ekle; evrak no EBYS'nin kendi API yanıtından (GelenEvrakDetayGetir) alınır.
+  async function ilgiKayitSayisiEkle() {
+    const total = window.frames.length + 1;
+    const rs = (await rpc({ t: 'ilgi' }, 12000, b => b.some(x => x && x.ilgi && x.n > 0) || b.filter(x => x && x.ilgi).length >= total)).filter(x => x && x.ilgi);
+    const act = rs.filter(x => x.total || x.n || (x.log && x.log !== 'düzeltilecek ilgi yok'));
+    dbg('İLGİ: ' + (act.length ? act.map(x => x.log).join(' || ') : 'düzeltilecek ilgi bulunamadı (zaten düzeltilmiş olabilir)'));
+    return act.some(x => x.n > 0);
+  }
   async function addBursaKadastroDagitimi() {
     const rs = await rpc({ t: 'dagitim' }, 9000, bucket => bucket.some(x => x && x.dagitim && x.ok));
     const done = rs.find(x => x && x.dagitim && x.ok);
     if (done) { dbg('DAĞITIM: ' + done.log); return true; }
     const logs = rs.filter(x => x && x.dagitim).map(x => x.log);
     dbg('DAĞITIM: Hiçbir çerçevede kurum ekleme tamamlanamadı. ' + (logs.join(' || ') || 'Alt çerçevelerden yanıt alınamadı.'));
+    try { const t = $('x-dbg').value; (navigator.clipboard.writeText(t)).catch(()=>{}); } catch (_) {}
     return false;
   }
 
@@ -1327,6 +1465,9 @@
       const dagitimOk = await addBursaKadastroDagitimi();
       if (!dagitimOk) throw new Error('Bursa Kadastro Müdürlüğü dağıtıma eklenemedi. DAĞITIMLAR bölümünü kontrol edin.');
       await sleep(900);
+      $('x-is-durum').textContent = 'İlgi cümlesine kayıt sayısı ekleniyor...';
+      try { await ilgiKayitSayisiEkle(); } catch (e) { dbg('İLGİ hata: ' + (e.message || e)); }
+      await sleep(600);
       const ilk = d.parcels[0];
       const evrakOk = await fillEvrak(ilk.ada || '0', ilk.parsel);
       if (!evrakOk) throw new Error('Evrak ada/parsel üst verisi doldurulamadı. Ek Üst Veriler bölümünü kontrol edin.');
