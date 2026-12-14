@@ -191,6 +191,53 @@
       for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage(m, '*'); } catch (_) {} }
       try {
         if (m.t === 'probe') window.top.postMessage({ ebysx: 2, id: m.id, r: probeLocal() }, '*');
+        else if (m.t === 'dagitim') {
+          const normD = v => String(v || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
+          const visD = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+          const clickD = el => {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+            for (const [t,b] of [['pointerdown',1],['mousedown',1],['pointerup',0],['mouseup',0],['click',0]]) {
+              const C = t.startsWith('pointer') ? PointerEvent : MouseEvent;
+              el.dispatchEvent(new C(t,{bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,button:0,buttons:b,detail:1}));
+            }
+          };
+          const leafD = re => [...document.querySelectorAll('body *')].filter(n => visD(n) && n.children.length <= 1 && re.test(normD(n.textContent)));
+          const waitD = ms => new Promise(r => setTimeout(r,ms));
+          const resultD = async () => {
+            const exists = leafD(/^bursa kadastro müdürlüğü$/i);
+            if (exists.length) return {ok:true,log:'Kurum zaten bu çerçevede listede.'};
+            const heads = leafD(/^dağıtımlar(?:\\s*\\(\\d+\\))?$/i);
+            if (!heads.length) return {ok:false,log:'Bu çerçevede DAĞITIMLAR başlığı yok.'};
+            const h = heads.sort((a,b)=>a.querySelectorAll('*').length-b.querySelectorAll('*').length)[0];
+            let p=h, btn=null;
+            for(let k=0;k<10&&p&&!btn;k++,p=p.parentElement){
+              const bs=[...p.querySelectorAll('button,a,[role=button],.dx-button,.dx-icon')].filter(visD);
+              btn=bs.find(b=>/dağıtım|kurum|ekle|yeni/i.test((b.getAttribute('aria-label')||'')+' '+(b.title||''))) ||
+                  bs.find(b=>!normD(b.textContent) || b.querySelector('svg,i,[class*=icon]'));
+            }
+            if(!btn) return {ok:false,log:'Başlık bulundu fakat yanındaki ekleme simgesi bu çerçevede bulunamadı: '+h.outerHTML.slice(0,500)};
+            clickD(btn); await waitD(500);
+            let opt=leafD(/^kurum\\s*\\/?\\s*kuruluş$/i)[0];
+            if(!opt) return {ok:false,log:'Ekle menüsü açıldı fakat Kurum/Kuruluş seçeneği bulunamadı.'};
+            clickD(opt); await waitD(600);
+            let yer=leafD(/^dağıtım yeri seçiniz$/i)[0];
+            if(!yer) return {ok:false,log:'Kurum/Kuruluş seçildi fakat Dağıtım Yeri Seçiniz alanı bulunamadı.'};
+            clickD(yer); await waitD(600);
+            const ins=[...document.querySelectorAll('input')].filter(i=>visD(i)&&!['hidden','checkbox','radio','button','file'].includes(i.type));
+            const inp=ins.find(i=>/ara|kurum|hiyerarşi|dağıtım/i.test([i.placeholder,i.getAttribute('aria-label'),i.id,i.name].join(' ')))||ins.find(i=>document.activeElement===i);
+            if(!inp) return {ok:false,log:'Kurum seçim penceresi açıldı fakat arama kutusu bulunamadı.'};
+            const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+            setter.call(inp,'Bursa Kadastro'); inp.dispatchEvent(new Event('input',{bubbles:true})); inp.dispatchEvent(new Event('change',{bubbles:true}));
+            await waitD(900);
+            const hit=leafD(/^bursa kadastro müdürlüğü$/i)[0];
+            if(!hit) return {ok:false,log:'Arama yapıldı fakat Bursa Kadastro Müdürlüğü sonucu bu çerçevede görünmedi.'};
+            clickD(hit); await waitD(700);
+            return {ok:true,log:'Bursa Kadastro Müdürlüğü seçildi ('+location.href.slice(0,100)+').'};
+          };
+          try { const rr=await resultD(); window.top.postMessage({ebysx:2,id:m.id,r:{fid:FID,dagitim:true,...rr}},'*'); }
+          catch(err){ window.top.postMessage({ebysx:2,id:m.id,r:{fid:FID,dagitim:true,ok:false,log:'Çerçeve işlem hatası: '+(err.message||String(err))}},'*'); }
+        }
         else if (m.t === 'insert' && m.fid === FID) {
           try {
             const result = await insertLocal(m);
@@ -1197,63 +1244,14 @@
       $('x-is-durum').textContent = 'Kod okunamadı: ' + (e && e.message ? e.message : String(e));
     }
   };
-  // Yalnızca İş-Takip aktarımında Bursa Kadastro Müdürlüğü dağıtımını ekler.
+  // İş-Takip aktarımı: dağıtım aramasını ana belge dahil tüm iç çerçevelerde yürüt.
   async function addBursaKadastroDagitimi() {
-    const kurum = 'Bursa Kadastro Müdürlüğü';
-    const norm = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
-    const leafExact = (re) => [...document.querySelectorAll('body *')].find(n =>
-      !root.contains(n) && visible(n) && n.children.length === 0 && re.test((n.textContent || '').replace(/\s+/g, ' ').trim())
-    );
-    // Aynı dağıtım önceden ekliyse tekrar ekleme.
-    const already = [...document.querySelectorAll('body *')].some(n =>
-      !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent) === norm(kurum)
-    );
-    if (already) { dbg('DAĞITIM: Bursa Kadastro Müdürlüğü zaten listede; tekrar eklenmedi.'); return true; }
-
-    let baslik = leafExact(/^DAĞITIMLAR(?:\s*\(\d+\))?$/i);
-    if (!baslik) { dbg('DAĞITIM: DAĞITIMLAR başlığı bulunamadı.'); return false; }
-    let p = baslik, menuBtn = null;
-    for (let k = 0; k < 7 && p && !menuBtn; k++, p = p.parentElement) {
-      menuBtn = [...p.querySelectorAll('button,a,[role=button]')].find(b =>
-        visible(b) && (!b.textContent.trim() || /dağıtım|kurum|ekle/i.test(b.getAttribute('aria-label') || b.title || ''))
-      );
-    }
-    if (!menuBtn) { dbg('DAĞITIM: DAĞITIMLAR yanındaki kurum ekleme simgesi bulunamadı.'); return false; }
-    clk(menuBtn); await sleep(500);
-
-    let kurumSec = leafExact(/^Kurum\s*\/\s*Kuruluş$/i) || leafExact(/^Kurum Kuruluş$/i);
-    if (!kurumSec) { dbg('DAĞITIM: Açılan seçeneklerde Kurum/Kuruluş bulunamadı.'); return false; }
-    clk(kurumSec); await sleep(700);
-
-    let yer = leafExact(/^Dağıtım Yeri Seçiniz$/i);
-    if (!yer) { dbg('DAĞITIM: "Dağıtım Yeri Seçiniz" alanı bulunamadı.'); return false; }
-    clk(yer); await sleep(700);
-
-    const searchInputs = [...document.querySelectorAll('input')].filter(i =>
-      !root.contains(i) && visible(i) && !['hidden','checkbox','radio','button','file'].includes(i.type)
-    );
-    let search = searchInputs.find(i => /hiyerarşi|ara|kurum|dağıtım/i.test([
-      i.placeholder, i.getAttribute('aria-label'), i.name, i.id
-    ].filter(Boolean).join(' ')));
-    if (!search) search = searchInputs.find(i => document.activeElement === i) || null;
-    if (!search) { dbg('DAĞITIM: Kurum hiyerarşisi arama alanı bulunamadı.'); return false; }
-    setNative(search, 'bursa kadastro'); await sleep(1000);
-
-    let sonuc = leafExact(/^Bursa Kadastro Müdürlüğü$/i);
-    if (!sonuc) sonuc = leafExact(/^BURSA KADASTRO MÜDÜRLÜĞÜ$/i);
-    if (!sonuc) {
-      const yak = [...document.querySelectorAll('body *')].filter(n =>
-        !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent).includes('bursa kadastro')
-      ).slice(0, 8).map(n => n.tagName + '.' + String(n.className).slice(0, 35) + ' "' + (n.textContent || '').trim().slice(0, 70) + '"');
-      dbg('DAĞITIM: Bursa Kadastro Müdürlüğü arama sonucunda bulunamadı. SONUÇLAR=' + yak.join(' | '));
-      return false;
-    }
-    clk(sonuc); await sleep(900);
-    const eklendi = [...document.querySelectorAll('body *')].some(n =>
-      !root.contains(n) && visible(n) && n.children.length === 0 && norm(n.textContent) === norm(kurum)
-    );
-    dbg(eklendi ? 'DAĞITIM: Bursa Kadastro Müdürlüğü eklendi.' : 'DAĞITIM: Kurum seçildi ancak dağıtım listesinde doğrulanamadı.');
-    return eklendi;
+    const rs = await rpc({ t: 'dagitim' }, 9000, bucket => bucket.some(x => x && x.dagitim));
+    const done = rs.find(x => x && x.dagitim && x.ok);
+    if (done) { dbg('DAĞITIM: ' + done.log); return true; }
+    const logs = rs.filter(x => x && x.dagitim).map(x => x.log);
+    dbg('DAĞITIM: Hiçbir çerçevede kurum ekleme tamamlanamadı. ' + (logs.join(' || ') || 'Alt çerçevelerden yanıt alınamadı.'));
+    return false;
   }
 
   $('x-is-aktar').onclick = async () => {
