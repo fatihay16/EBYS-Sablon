@@ -187,7 +187,7 @@
   window.addEventListener('message', async e => {
     const m = e.data;
     if (!m || typeof m !== 'object') return;
-    if (m.ebysx === 1 && !IS_TOP && e.source === window.parent) {
+    if (m.ebysx === 1 && ((!IS_TOP && e.source === window.parent) || (IS_TOP && e.source === window))) {
       for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage(m, '*'); } catch (_) {} }
       try {
         if (m.t === 'probe') window.top.postMessage({ ebysx: 2, id: m.id, r: probeLocal() }, '*');
@@ -639,6 +639,7 @@
   async function rpc(msg, maxWait, until) {
     const id = Math.random().toString(36).slice(2), bucket = []; pending.set(id, bucket);
     for (let i = 0; i < window.frames.length; i++) { try { window.frames[i].postMessage({ ebysx: 1, id, ...msg }, '*'); } catch (_) {} }
+    if (msg.t === 'dagitim') window.postMessage({ ebysx: 1, id, ...msg }, '*');
     const t0 = Date.now();
     while (Date.now() - t0 < maxWait && !(until && until(bucket))) await sleep(100);
     pending.delete(id); return bucket;
