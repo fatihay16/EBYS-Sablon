@@ -228,9 +228,18 @@
             // Bu alan readonly DevExtreme combobox; içine yazılmaz, kurum ağacı açılır.
             if(yer.getAttribute('aria-expanded') !== 'true') { clickD(yer); await waitD(700); }
             await waitD(500);
-            // Kurum ağacı penceresindeki gerçek arama alanı (Angular).
+            // Önce kurum ağacında hedef kurumun kendisini ID ile ara.
+            // Kullanıcının paylaştığı DOM'da ağaç zaten genişletilmiş ve hedef satır 98473618 olarak mevcut.
+            const tree = document.querySelector('#ilgiliyertreeView');
+            let hit = tree?.querySelector('li[role="treeitem"][data-item-id="98473618"]');
+            if (hit && visD(hit)) {
+              const target = hit.querySelector('div[role="button"]') || hit.querySelector('.ilgiliYerAdi') || hit;
+              clickD(target); await waitD(900);
+              return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ doğrudan kurum ağacından seçildi (98473618).'};
+            }
+            // Hedef satır DOM'da yoksa hiyerarşi aramasını kullan.
             const searchBox = [...document.querySelectorAll('input[placeholder="Hiyerarşi içinde arama yap"], input[aria-label="Hiyerarşi içinde arama yap"]')].find(visD);
-            if(!searchBox) return {ok:false,log:'Kurum ağacı açıldı ancak Hiyerarşi içinde arama yap kutusu bulunamadı.'};
+            if(!searchBox) return {ok:false,log:'Kurum ağacı açıldı ancak BURSA KADASTRO satırı henüz yüklenmemiş ve arama kutusu bulunamadı.'};
             // Angular arama alanı: değeri tek seferde atamak yerine gerçek yazma olaylarını karakter karakter üret.
             const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
             searchBox.focus();
@@ -248,13 +257,12 @@
             if (normD(searchBox.value) !== normD(aranan)) {
               return {ok:false,log:'Arama kutusuna yazma doğrulanamadı. Kutudaki değer: "'+searchBox.value+'" (beklenen: "'+aranan+'").'};
             }
-            let hit = [...document.querySelectorAll('li[role="treeitem"][aria-label]')]
-              .find(li => normD(li.getAttribute('aria-label')).includes('bursa kadastro müdürlüğü'));
-            if(!hit) {
-              hit = [...document.querySelectorAll('li[role="treeitem"]')]
+            hit = tree?.querySelector('li[role="treeitem"][data-item-id="98473618"]') ||
+              [...document.querySelectorAll('#ilgiliyertreeView li[role="treeitem"][aria-label]')]
+                .find(li => normD(li.getAttribute('aria-label')).includes('bursa kadastro müdürlüğü')) ||
+              [...document.querySelectorAll('#ilgiliyertreeView li[role="treeitem"]')]
                 .find(li => normD(li.querySelector('.ilgiliYerAdi')?.textContent).includes('bursa kadastro müdürlüğü'));
-            }
-            if(!hit) return {ok:false,log:'Hiyerarşi aramasına BURSA KADASTRO MÜDÜRLÜĞÜ yazıldı ancak eşleşen kurum satırı çıkmadı.'};
+            if(!hit) return {ok:false,log:'Arama yazıldı ancak kurum ağacında BURSA KADASTRO MÜDÜRLÜĞÜ (98473618) satırı bulunamadı.'};
             const target = hit.querySelector('div[role="button"]') || hit.querySelector('.ilgiliYerAdi') || hit;
             clickD(target); await waitD(900);
             return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ kurum ağacından seçildi (98473618).'};
