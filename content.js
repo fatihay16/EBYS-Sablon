@@ -228,14 +228,22 @@
             // Bu alan readonly DevExtreme combobox; içine yazılmaz, kurum ağacı açılır.
             if(yer.getAttribute('aria-expanded') !== 'true') { clickD(yer); await waitD(700); }
             await waitD(500);
-            // EBYS ağaç yapısında Bursa Kadastro, Tapu ve Kadastro IV. Bölge Müdürlüğü altında.
+            // Kurum ağacı penceresindeki gerçek arama alanı (Angular).
+            const searchBox = [...document.querySelectorAll('input[placeholder="Hiyerarşi içinde arama yap"]')].find(visD);
+            if(!searchBox) return {ok:false,log:'Kurum ağacı açıldı ancak Hiyerarşi içinde arama yap kutusu bulunamadı.'};
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+            setter.call(searchBox,'BURSA KADASTRO MÜDÜRLÜĞÜ');
+            searchBox.dispatchEvent(new Event('input',{bubbles:true}));
+            searchBox.dispatchEvent(new Event('change',{bubbles:true}));
+            searchBox.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true,key:'U'}));
+            await waitD(1200);
             let hit = [...document.querySelectorAll('li[role="treeitem"][aria-label]')]
-              .find(li => normD(li.getAttribute('aria-label')) === 'bursa kadastro müdürlüğü');
+              .find(li => normD(li.getAttribute('aria-label')).includes('bursa kadastro müdürlüğü'));
             if(!hit) {
               hit = [...document.querySelectorAll('li[role="treeitem"]')]
-                .find(li => normD(li.querySelector('.ilgiliYerAdi')?.textContent).replace(/\\s*\\(\\d+\\)\\s*/g,' ').trim() === 'bursa kadastro müdürlüğü');
+                .find(li => normD(li.querySelector('.ilgiliYerAdi')?.textContent).includes('bursa kadastro müdürlüğü'));
             }
-            if(!hit) return {ok:false,log:'Kurum ağacı açıldı fakat BURSA KADASTRO MÜDÜRLÜĞÜ düğümü bulunamadı. Arama alanı değil, kurum ağacı kontrol edilmeli.'};
+            if(!hit) return {ok:false,log:'Hiyerarşi aramasına BURSA KADASTRO MÜDÜRLÜĞÜ yazıldı ancak eşleşen kurum satırı çıkmadı.'};
             const target = hit.querySelector('div[role="button"]') || hit.querySelector('.ilgiliYerAdi') || hit;
             clickD(target); await waitD(900);
             return {ok:true,log:'BURSA KADASTRO MÜDÜRLÜĞÜ kurum ağacından seçildi (98473618).'};
