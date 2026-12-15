@@ -1389,16 +1389,13 @@
       return;
     }
     const today = new Date();
-    const targetDate = new Date(today.getFullYear(), today.getMonth() - 3, today.getDate());
-    if (targetDate.getFullYear() < today.getFullYear()) {
-      targetDate.setFullYear(today.getFullYear(), 0, 1);
-    }
-    // Ay sonu taşmalarını engelle: ör. 31 Mayıs - 3 ay = 28 Şubat.
     const monthStart = new Date(today.getFullYear(), today.getMonth() - 3, 1);
     const daysInTargetMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
-    if (targetDate.getFullYear() === monthStart.getFullYear() &&
-        targetDate.getMonth() === monthStart.getMonth()) {
-      targetDate.setDate(Math.min(today.getDate(), daysInTargetMonth));
+    const targetDate = new Date(monthStart.getFullYear(), monthStart.getMonth(),
+      Math.min(today.getDate(), daysInTargetMonth));
+    // Üç ay geri gitmek önceki yıla düşürüyorsa yılı değiştirme: 1 Ocak'ı seç.
+    if (targetDate.getFullYear() < today.getFullYear()) {
+      targetDate.setFullYear(today.getFullYear(), 0, 1);
     }
     const pad2 = n => String(n).padStart(2, '0');
     const targetISO = targetDate.getFullYear() + '-' + pad2(targetDate.getMonth() + 1) + '-' + pad2(targetDate.getDate());
@@ -1423,13 +1420,24 @@
     const monthNames = ['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
     const targetMonthLabel = monthNames[targetDate.getMonth()];
     const headerText = () => norm(calendar?.querySelector('.dx-calendar-caption-button, .dx-calendar-navigator .dx-button-text, .dx-calendar-navigator')?.textContent || '');
+    const readShownMonth = () => {
+      const h = headerText();
+      const monthIndex = monthNames.findIndex(name => h.includes(name));
+      const yearMatch = h.match(/20\\d{2}/);
+      return monthIndex >= 0 && yearMatch ? {year:Number(yearMatch[0]), month:monthIndex} : null;
+    };
     let navCount = 0;
     while (navCount < 15) {
-      const h = headerText();
-      if (h.includes(targetMonthLabel) && h.includes(String(targetDate.getFullYear()))) break;
-      const prev = calendar.querySelector('.dx-calendar-navigator-previous-view, .dx-calendar-navigator-previous-month, .dx-calendar-navigator .dx-button:first-child');
-      if (!prev) break;
-      clk(prev);
+      const shown = readShownMonth();
+      if (shown && shown.year === targetDate.getFullYear() && shown.month === targetDate.getMonth()) break;
+      const goForward = shown ? (targetDate.getFullYear() > shown.year ||
+        targetDate.getFullYear() === shown.year && targetDate.getMonth() > shown.month) : false;
+      const selector = goForward
+        ? '.dx-calendar-navigator-next-view, .dx-calendar-navigator-next-month, .dx-calendar-navigator .dx-button:last-child'
+        : '.dx-calendar-navigator-previous-view, .dx-calendar-navigator-previous-month, .dx-calendar-navigator .dx-button:first-child';
+      const navButton = calendar.querySelector(selector);
+      if (!navButton) break;
+      clk(navButton);
       await sleep(120);
       calendar = calendarRoot() || calendar;
       navCount++;
