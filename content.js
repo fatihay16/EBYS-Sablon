@@ -1431,27 +1431,43 @@
     }
     matchRow.scrollIntoView({block:'center'});
     await sleep(250);
-    // DevExtreme seçim sütunu farklı sınıflarla üretilebildiğinden, önce bilinen seçim hücrelerini ara.
-    const selectCell = matchRow.querySelector('td.dx-command-select, td[aria-label*="Select"], td[aria-label*="Seç"], .dx-select-checkbox');
-    const checkbox = (selectCell || matchRow).querySelector('.dx-checkbox');
-    const checkboxIcon = checkbox?.querySelector('.dx-checkbox-icon');
-    if (!checkbox || !checkboxIcon) {
-      dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak satırın solundaki seçim kutusu bulunamadı. Satır HTML=' + matchRow.outerHTML.slice(0,1800));
+    // Evrak No sütunu aria-colindex=3; seçim sütunu aynı satırdaki dx-command-select hücresidir.
+    // Bazı EBYS grid satırlarında checkbox görseli CSS ile çizildiği için hücre içi HTML boş (&nbsp;) gelir.
+    // Bu nedenle checkbox alt öğesine bağımlı kalmadan doğrudan seçim hücresine tıkla.
+    const noCell = [...matchRow.querySelectorAll('td[aria-colindex="3"]')].find(td =>
+      String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+    );
+    if (!noCell) {
+      dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak aria-colindex=3 hücresi doğrulanamadı. Satır=' + matchRow.outerHTML.slice(0,1800));
       return;
     }
-    const isChecked = () => checkbox.classList.contains('dx-checkbox-checked') ||
-      checkbox.getAttribute('aria-checked') === 'true' ||
-      checkbox.querySelector('.dx-checkbox-checked') !== null;
-    if (!isChecked()) {
-      checkbox.scrollIntoView({block:'center',inline:'center'});
-      clk(checkbox);
-      await sleep(500);
-    }
-    if (!isChecked()) {
-      dbg('Evrak No ' + wantedNo + ' bulundu fakat sol seçim kutusunun işaretlendiği doğrulanamadı. Checkbox HTML=' + checkbox.outerHTML.slice(0,1000));
+    const selectCell = matchRow.querySelector('td.dx-command-select[aria-colindex="1"]') ||
+      matchRow.querySelector('td.dx-command-select');
+    if (!selectCell) {
+      dbg('Evrak No ' + wantedNo + ' satırında td.dx-command-select bulunamadı. Satır=' + matchRow.outerHTML.slice(0,1800));
       return;
     }
-    dbg('Evrak No ' + wantedNo + ' satırının solundaki seçim kutusu işaretlendi. Satır=' + norm(matchRow.innerText || matchRow.textContent));
+    const checkbox = selectCell.querySelector('.dx-checkbox');
+    const checkboxIcon = selectCell.querySelector('.dx-checkbox-icon');
+    const isChecked = () => {
+      const liveRow = noCell.closest('tr') || matchRow;
+      return (checkbox && (checkbox.classList.contains('dx-checkbox-checked') ||
+        checkbox.getAttribute('aria-checked') === 'true' ||
+        checkbox.querySelector('.dx-checkbox-checked') !== null)) ||
+        selectCell.getAttribute('aria-selected') === 'true' ||
+        liveRow.getAttribute('aria-selected') === 'true' ||
+        liveRow.classList.contains('dx-selection');
+    };
+    if (!isChecked()) {
+      selectCell.scrollIntoView({block:'center',inline:'center'});
+      clk(checkboxIcon || checkbox || selectCell);
+      await sleep(700);
+    }
+    if (!isChecked()) {
+      dbg('Evrak No ' + wantedNo + ' bulundu; seçim hücresine tıklandı ancak seçili durum doğrulanamadı. Seçim hücresi=' + selectCell.outerHTML.slice(0,1000) + ' | Satır=' + matchRow.outerHTML.slice(0,1800));
+      return;
+    }
+    dbg('Evrak No ' + wantedNo + ' satırının td.dx-command-select hücresi işaretlendi. Satır=' + norm(matchRow.innerText || matchRow.textContent));
 
     const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
     const transferRe = /seçilenleri\\s*["“]?ilgi["”]?\\s*olarak\\s*aktar/i;
