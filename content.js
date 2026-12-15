@@ -1456,36 +1456,29 @@
     dbg('Ara komutu gönderildi; sonuç tablosu yenilenmesi bekleniyor...');
     let matchRow = null;
     let lastRows = [];
-    let lastNumberRows = [];
-    const wantedPersonNorm = norm(wantedPerson);
     for (let wait = 0; wait < 50 && !matchRow; wait++) {
       await sleep(300);
       // Angular/DevExtreme tabloyu yeniden oluşturabilir; her turda bileşeni ve satırları yeniden al.
       const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
       const gridRows = [...liveComp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible);
       lastRows = gridRows.slice(0, 12).map(row => norm(row.innerText || row.textContent));
-      // Evrak numarası tek başına yeterli değil: kullanıcı kişi/kurum girdiyse
-      // aynı satırın metninde de bulunmasını şart koş, yanlış evrakı asla seçme.
-      lastNumberRows = gridRows.filter(row => [...row.querySelectorAll('td[aria-colindex="3"],td')].some(cell =>
+      // Yalnızca girilen Evrak No ile tam eşleşen satır seçilir.
+      matchRow = gridRows.find(row => [...row.querySelectorAll('td[aria-colindex="3"],td')].some(cell =>
         String(cell.textContent || '').replace(/\s/g, '') === wantedNo
-      ));
-      matchRow = lastNumberRows.find(row =>
-        !wantedPersonNorm || norm(row.innerText || row.textContent).includes(wantedPersonNorm)
-      ) || null;
+      )) || null;
     }
     if (!matchRow) {
-      if (lastNumberRows.length && wantedPersonNorm) {
-        dbg('Evrak No ' + wantedNo + ' bulundu ancak satırda İlgi Kişi/Kurum "' + wantedPerson +
-          '" doğrulanamadı. Güvenlik için seçim/aktarım yapılmadı. Eşleşen evrak satırları=' +
-          JSON.stringify(lastNumberRows.map(row => norm(row.innerText || row.textContent))));
-      } else {
-        dbg('Arama sonrası Evrak No ' + wantedNo + ' bulunamadı. Görünen ilk satırlar=' + JSON.stringify(lastRows) +
-          '\nTablo satır sayısı=' + lastRows.length + '\nEvrak No alanı=' + actualNo);
-      }
+      dbg('Arama sonrası Evrak No ' + wantedNo + ' bulunamadı. Görünen ilk satırlar=' + JSON.stringify(lastRows) +
+        '\nTablo satır sayısı=' + lastRows.length + '\nEvrak No alanı=' + actualNo);
       return;
     }
-    dbg('Evrak No ' + wantedNo + ' ve İlgi Kişi/Kurum ' +
-      (wantedPerson || '(kişi/kurum kontrolü yapılmadı)') + ' aynı sonuç satırında doğrulandı.');
+    // Kayıt tarihini aktarım penceresi kapanmadan, bulunan aynı satırdan al ve sakla.
+    const kayitTarihiHucre = matchRow.querySelector('td[aria-colindex="8"]');
+    const kayitTarihi = String(kayitTarihiHucre?.textContent || '').trim();
+    window.__ebysxLastIlgiKayitTarihi = kayitTarihi;
+    window.__ebysxLastIlgiEvrakNo = wantedNo;
+    dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (8. sütun)=' +
+      (kayitTarihi || 'hücre boş veya bulunamadı') + '. Tarih sonraki işlem için saklandı.');
     matchRow.scrollIntoView({block:'center'});
     await sleep(250);
     // EBYS grid'inde dx-command-select hücresi boş (&nbsp;); seçim DevExtreme klavye
@@ -1646,7 +1639,7 @@
     }
     clk(finalTransfer);
     await sleep(1000);
-    dbg('Evrak No ' + wantedNo + ' seçildi ve iki aktarım adımı tamamlandı. Kişi/Kurum: ' + (wantedPerson || '(girilmedi)') + '.');
+    dbg('Evrak No ' + wantedNo + ' seçildi ve iki aktarım adımı tamamlandı. Saklanan Kayıt Tarihi=' + (window.__ebysxLastIlgiKayitTarihi || '(bulunamadı)') + '.');
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
