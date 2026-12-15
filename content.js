@@ -1451,45 +1451,73 @@
     const isChecked = () => liveRow.getAttribute('aria-selected') === 'true' ||
       liveRow.classList.contains('dx-selection') ||
       !!selectCell.querySelector('.dx-checkbox-checked');
-    const sendSpace = el => {
-      if (!el) return;
-      for (const type of ['keydown','keyup']) {
-        el.dispatchEvent(new KeyboardEvent(type, {
-          key:' ', code:'Space', keyCode:32, which:32,
-          bubbles:true, cancelable:true, composed:true
-        }));
-      }
-    };
+
     if (!isChecked()) {
-      // DevExtreme'in gerçek seçim işareti: span.dx-checkbox-icon.
-      // Önce mutlaka hedef satırın seçim hücresi içindeki ikona tıkla.
-      const checkboxIcon = selectCell.querySelector('span.dx-checkbox-icon, .dx-checkbox-icon');
-      if (checkboxIcon) {
-        checkboxIcon.scrollIntoView({block:'center',inline:'center'});
-        clk(checkboxIcon);
-        await sleep(500);
+      // Öncelik DevExtreme'in kendi DataGrid API'si: yalnızca Evrak No eşleşen kaydın key'ini seç.
+      let gridInstance = null;
+      try {
+        const dxGrid = window.DevExpress?.ui?.dxDataGrid;
+        if (dxGrid?.getInstance) gridInstance = dxGrid.getInstance(grid);
+      } catch (_) {}
+      if (!gridInstance) {
+        try {
+          const jq = window.jQuery || window.$;
+          if (jq && grid) gridInstance = jq(grid).dxDataGrid('instance');
+        } catch (_) {}
+      }
+
+      if (gridInstance) {
+        const visibleRows = gridInstance.getVisibleRows ? gridInstance.getVisibleRows() : [];
+        const dataRow = visibleRows.find(item => {
+          if (item.rowType !== 'data' || !item.data) return false;
+          return Object.values(item.data).some(value =>
+            String(value ?? '').trim().replace(/\\s/g, '') === wantedNo
+          );
+        });
+        if (dataRow && dataRow.key !== undefined) {
+          await gridInstance.selectRows([dataRow.key], true);
+          await sleep(500);
+          const selectedKeys = gridInstance.getSelectedRowKeys ? gridInstance.getSelectedRowKeys() : [];
+          const keySelected = selectedKeys.some(key => {
+            try { return JSON.stringify(key) === JSON.stringify(dataRow.key); }
+            catch (_) { return key === dataRow.key; }
+          });
+          dbg('DevExtreme API ile Evrak No ' + wantedNo + ' seçimi denendi. ' +
+            'Kayıt anahtarı=' + JSON.stringify(dataRow.key) +
+            ', seçili anahtar doğrulaması=' + keySelected);
+        } else {
+          dbg('DevExtreme API bulundu ancak görünen veri satırlarında Evrak No ' + wantedNo +
+            ' ile eşleşen kayıt anahtarı bulunamadı. Görünen kayıt sayısı=' + visibleRows.length);
+        }
       } else {
-        dbg('Hedef satırın seçim hücresinde .dx-checkbox-icon bulunamadı; hücre HTML=' + selectCell.outerHTML);
+        dbg('DevExtreme DataGrid API örneği bulunamadı; seçim API üzerinden yapılamadı.');
       }
     }
-    if (!isChecked()) {
-      // Bazı DevExtreme yapılandırmalarında seçim, odaklanmış veri hücresinde Space ile tetiklenir.
-      noCell.scrollIntoView({block:'center',inline:'center'});
-      clk(noCell);
-      await sleep(200);
-      sendSpace(document.activeElement);
-      sendSpace(noCell);
-      await sleep(500);
+
+    // API çağrısından sonra DOM'daki gerçek satır durumunu yeniden oku.
+    await sleep(300);
+    const refreshedRow = [...(grid || liveRow).querySelectorAll('tr.dx-data-row')].find(row =>
+      [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
+        String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+      )
+    );
+    if (refreshedRow && refreshedRow !== liveRow) {
+      dbg('Seçim sonrası hedef satır DOM tarafından yeniden oluşturuldu; güncel satır alındı.');
     }
-    if (!isChecked()) {
-      dbg('Evrak No ' + wantedNo + ' bulundu ancak seçim ikonu tıklaması sonrası satır seçilmedi. ' +
-        'aria-selected=' + liveRow.getAttribute('aria-selected') +
-        ', class=' + liveRow.className +
-        ', seçim ikonu=' + (selectCell.querySelector('.dx-checkbox-icon')?.outerHTML || 'YOK') +
-        ', seçim hücresi=' + selectCell.outerHTML);
+    const verifiedRow = refreshedRow || liveRow;
+    const verifiedCell = verifiedRow.querySelector('td.dx-command-select') || selectCell;
+    const verified = verifiedRow.getAttribute('aria-selected') === 'true' ||
+      verifiedRow.classList.contains('dx-selection') ||
+      !!verifiedCell.querySelector('.dx-checkbox-checked');
+    if (!verified) {
+      dbg('Evrak No ' + wantedNo + ' bulundu ancak DevExtreme API sonrasında satır seçimi doğrulanamadı. ' +
+        'aria-selected=' + verifiedRow.getAttribute('aria-selected') +
+        ', class=' + verifiedRow.className +
+        ', gridInstance=' + !!gridInstance +
+        ', seçim hücresi=' + verifiedCell.outerHTML);
       return;
     }
-    dbg('Evrak No ' + wantedNo + ' satırı DevExtreme seçim durumu üzerinden işaretlendi.');
+    dbg('Evrak No ' + wantedNo + ' satırı seçildi ve DOM üzerinden doğrulandı.');
 
     const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
     const transferRe = /seçilenleri\\s*["“]?ilgi["”]?\\s*olarak\\s*aktar/i;
