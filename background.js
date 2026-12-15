@@ -100,9 +100,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Başlık metni EBYS'nin bazı DevExtreme sürümlerinde takvim içinde
           // okunamıyor. Başlangıç ayını tarih kutusunun mevcut görünen değerinden al.
           // Önceki/Ay butonları popup içinde; her tıklamadan sonra DOM'u yeniden oku.
-          const visibleParts = String(input.value || '').match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/);
+          const visibleParts = String(input.value || '').match(/^(\d{2})\\.(\d{2})\\.(\d{4})$/);
           const hiddenDate = calendar.querySelector('input[type="hidden"]')?.value || '';
-          const hiddenParts = hiddenDate.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+          const hiddenParts = hiddenDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
           const currentYear = visibleParts ? Number(visibleParts[3]) : hiddenParts ? Number(hiddenParts[1]) : NaN;
           const currentMonth = visibleParts ? Number(visibleParts[2]) : hiddenParts ? Number(hiddenParts[2]) : NaN;
           if (!Number.isFinite(currentYear) || !Number.isFinite(currentMonth)) return {
