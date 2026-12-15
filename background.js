@@ -28,72 +28,116 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const pad = n => String(n).padStart(2, '0');
         const component = document.querySelector('#evrakAramaComponent, ebys-evrak-arama');
         if (!component) return {dateSet:false,message:'Sistem İçi İlgi arama bileşeni bulunamadı.',frameUrl:location.href};
+        const parts = wanted.split('-').map(Number);
+        if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) {
+          return {dateSet:false,message:'Tarih biçimi yyyy-MM-dd değil: '+wanted};
+        }
+        const wantedDate = new Date(parts[0], parts[1]-1, parts[2], 12, 0, 0);
+        if (wantedDate.getFullYear() !== parts[0] || wantedDate.getMonth() !== parts[1]-1 || wantedDate.getDate() !== parts[2]) {
+          return {dateSet:false,message:'Geçersiz hedef tarih: '+wanted};
+        }
         const visible = el => {
           const r = el.getBoundingClientRect();
           return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
         };
-        // Etiket/aria-labelledby EBYS'nin Angular bileşeninde DOM'a bağlanmıyor.
-        // Arama bileşenindeki tarih kutularının sırası sabit: Evrak Başlangıç, Evrak Bitiş,
-        // Kayıt Başlangıç, Kayıt Bitiş. İlk görünür dx-date-box başlangıç tarihidir.
-        const inputs = [...component.querySelectorAll('input.dx-texteditor-input')]
-          .filter(input => visible(input) && (
-            input.closest('.dx-datebox') || input.closest('dx-date-box') ||
-            input.closest('.dx-date-box')
-          ));
-        const input = inputs[0];
-        if (!input) return {
-          dateSet:false,message:'Arama bileşenindeki ilk tarih kutusunun inputu bulunamadı.',
-          dateInputCount:inputs.length,
-          dateBoxes:[...component.querySelectorAll('.dx-datebox,dx-date-box,.dx-date-box')].map(x=>({tag:x.tagName,cls:String(x.className||''),text:x.innerText||''})),
+        // EBYS'nin gerçek HTML'i dx-date-box özel etiketinde label niteliğini taşıyor.
+        // Bu nedenle sıra tahmini veya aria-labelledby yerine doğrudan etiketten bul.
+        const host = [...component.querySelectorAll('dx-date-box,.dx-datebox')]
+          .find(el => /evrak tarihi başlangıç/i.test(el.getAttribute('label') || ''));
+        if (!host) return {
+          dateSet:false,message:'label="Evrak Tarihi Başlangıç" olan dx-date-box bulunamadı.',
+          dateBoxes:[...component.querySelectorAll('dx-date-box,.dx-datebox')].map(x=>({tag:x.tagName,label:x.getAttribute('label')})),
           frameUrl:location.href
         };
-        const host = input.closest('.dx-datebox') || input.closest('dx-date-box') ||
-          input.closest('.dx-date-box');
-        // dx-date-box içinde hem formun gizli alanı hem de açılır takvimin
-        // kendi gizli alanı bulunabiliyor. En yakın hidden input form alanı olmayabilir
-        // (gönderilen DOM'da 4897-04-08 gibi geçersiz bir değer taşıyabiliyor).
-        // Bu nedenle doğrulamayı hidden input üzerinden değil, widget instance'ı
-        // ve kullanıcıya görünen tarih üzerinden yapıyoruz.
-        const calendarHidden = host.querySelector('.dx-calendar input[type="hidden"]');
-        let instance = null, access = '';
-        try {
-          const ctor = window.DevExpress && window.DevExpress.ui && window.DevExpress.ui.dxDateBox;
-          if (ctor && typeof ctor.getInstance === 'function') {
-            instance = ctor.getInstance(host);
-            access = 'DevExpress.ui.dxDateBox.getInstance';
-          }
-        } catch (e) { access = 'DevExpress erişim hatası: ' + String(e); }
-        if (!instance) {
+        const input = host.querySelector('input.dx-texteditor-input');
+        if (!input || !visible(input)) return {dateSet:false,message:'Başlangıç tarih kutusunun görünür inputu bulunamadı.',hostTag:host.tagName};
+        const targetTR = pad(parts[2])+'.'+pad(parts[1])+'.'+parts[0];
+        const readInstance = () => {
+          try {
+            const ctor = window.DevExpress && window.DevExpress.ui && window.DevExpress.ui.dxDateBox;
+            if (ctor && typeof ctor.getInstance === 'function') return ctor.getInstance(host);
+          } catch (_) {}
           try {
             const jq = window.jQuery || window.$;
-            if (jq && typeof jq(host).dxDateBox === 'function') {
-              instance = jq(host).dxDateBox('instance'); access = 'jQuery dxDateBox instance';
-            }
-          } catch (e) { access = 'jQuery erişim hatası: ' + String(e); }
-        }
-        if (!instance) return {
-          dateSet:false,message:'Başlangıç tarih kutusu bulundu ancak DevExtreme instance alınamadı.',
-          visible:input.value,hostTag:host?.tagName,hostClass:String(host?.className||''),
-          hostHtml:host?.outerHTML?.slice(0,2200),calendarHidden:calendarHidden?.value||'',
-          access,dateInputCount:inputs.length,frameUrl:location.href
+            if (jq && typeof jq(host).dxDateBox === 'function') return jq(host).dxDateBox('instance');
+          } catch (_) {}
+          return null;
         };
-        const parts = wanted.split('-').map(Number);
-        if (parts.length!==3 || parts.some(n=>!Number.isFinite(n))) return {dateSet:false,message:'Tarih biçimi yyyy-MM-dd değil: '+wanted};
-        const date = new Date(parts[0],parts[1]-1,parts[2],12,0,0);
-        try { instance.option('value',date); }
-        catch(e){return {dateSet:false,message:'instance.option(value) hata: '+String(e),access};}
-        await new Promise(resolve=>setTimeout(resolve,500));
-        const actual=input.value, calendarHiddenValue=calendarHidden?.value||'';
-        const value=instance.option('value');
-        const iso=value instanceof Date&&!Number.isNaN(value.getTime())
-          ? value.getFullYear()+'-'+pad(value.getMonth()+1)+'-'+pad(value.getDate()) : '';
-        const visibleOk=actual===pad(parts[2])+'.'+pad(parts[1])+'.'+parts[0];
-        const calendarHiddenOk=!calendarHiddenValue || calendarHiddenValue===wanted;
+        const instance = readInstance();
+        let apiAttempt = '';
+        if (instance) {
+          try {
+            instance.option('value', wantedDate);
+            apiAttempt = 'DevExtreme instance.option(value)';
+          } catch (e) { apiAttempt = 'API hata: '+String(e).slice(0,160); }
+          await new Promise(resolve => setTimeout(resolve, 350));
+        } else {
+          apiAttempt = 'DevExtreme instance erişilemedi; takvim tıklaması kullanılacak';
+        }
+        // API değeri ekrana işlemediyse, DevExtreme'in kendi takvim hücresini
+        // tıklayarak Angular/DevExtreme olay zincirini doğal yoldan çalıştır.
+        if (input.value !== targetTR) {
+          const openButton = host.querySelector('.dx-dropdowneditor-button');
+          if (openButton) openButton.click();
+          else input.click();
+          await new Promise(resolve => setTimeout(resolve, 250));
+          const calendar = host.querySelector('.dx-calendar');
+          if (!calendar) return {
+            dateSet:false,message:'Tarih kutusu açıldı ancak DevExtreme takvimi bulunamadı.',
+            target:wanted,visible:input.value,apiAttempt,hostHtml:host.outerHTML.slice(0,1800),frameUrl:location.href
+          };
+          const monthNames = ['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
+          const readShownMonth = () => {
+            const caption = calendar.querySelector('.dx-calendar-caption-button .dx-button-text');
+            const bits = String(caption && caption.textContent || '').trim().toLocaleLowerCase('tr-TR').split(/\s+/);
+            const mi = monthNames.indexOf(bits[0]);
+            const yr = Number(bits[1]);
+            return mi >= 0 && Number.isFinite(yr) ? {year:yr,month:mi,caption:bits.join(' ')} : null;
+          };
+          const targetMonthIndex = parts[0]*12 + parts[1]-1;
+          for (let step=0; step<24; step++) {
+            const shown = readShownMonth();
+            if (!shown) break;
+            const delta = targetMonthIndex - (shown.year*12 + shown.month);
+            if (delta === 0) break;
+            const selector = delta < 0 ? '.dx-calendar-navigator-previous-month' : '.dx-calendar-navigator-next-month';
+            const nav = calendar.querySelector(selector);
+            if (!nav) break;
+            nav.click();
+            await new Promise(resolve => setTimeout(resolve, 130));
+          }
+          const cellValue = parts[0]+'/'+pad(parts[1])+'/'+pad(parts[2]);
+          const cell = calendar.querySelector('td.dx-calendar-cell[data-value="'+cellValue+'"]');
+          if (!cell) return {
+            dateSet:false,message:'Takvimde hedef gün bulunamadı.',
+            target:wanted,visible:input.value,shownMonth:readShownMonth(),apiAttempt,
+            calendarCells:[...calendar.querySelectorAll('td.dx-calendar-cell')].slice(0,8).map(x=>x.getAttribute('data-value')),
+            frameUrl:location.href
+          };
+          cell.click();
+          await new Promise(resolve => setTimeout(resolve, 450));
+        }
+        const actual = input.value;
+        let instanceValue = '';
+        try {
+          const v = instance && instance.option('value');
+          if (v instanceof Date && !Number.isNaN(v.getTime())) {
+            instanceValue = v.getFullYear()+'-'+pad(v.getMonth()+1)+'-'+pad(v.getDate());
+          }
+        } catch (_) {}
+        const formHidden = host.querySelector(':scope > .dx-dropdowneditor-input-wrapper > input[type="hidden"]') ||
+          host.querySelector('.dx-dropdowneditor-input-wrapper > input[type="hidden"]');
+        const calendarHidden = host.querySelector('.dx-calendar input[type="hidden"]');
+        const formHiddenValue = formHidden && formHidden.value || '';
+        const calendarHiddenValue = calendarHidden && calendarHidden.value || '';
+        const dateSet = actual === targetTR &&
+          (!instance || !instanceValue || instanceValue === wanted) &&
+          (!calendarHiddenValue || calendarHiddenValue === wanted);
         return {
-          dateSet:iso===wanted && visibleOk && calendarHiddenOk,
-          target:wanted,visible:actual,calendarHidden:calendarHiddenValue,instanceValue:iso,
-          access,hostTag:host?.tagName,hostClass:String(host?.className||''),
-          dateInputCount:inputs.length,frameUrl:location.href
+          dateSet,target:wanted,visible:actual,instanceValue,
+          formHidden:formHiddenValue,calendarHidden:calendarHiddenValue,
+          apiAttempt,method:actual===targetTR && apiAttempt.startsWith('DevExtreme instance') ? 'instance API' : 'takvim/alan kontrolü',
+          hostTag:host.tagName,hostLabel:host.getAttribute('label'),frameUrl:location.href
         };
       }
       const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0, 120));
