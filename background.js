@@ -111,6 +111,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           };
           const monthDelta = (parts[0]*12 + parts[1]-1) - (currentYear*12 + currentMonth-1);
           const selector = monthDelta < 0 ? '.dx-calendar-navigator-previous-month' : '.dx-calendar-navigator-next-month';
+          let navigationSteps = 0;
           for (let step=0; step<Math.min(Math.abs(monthDelta),36); step++) {
             calendar = popupCalendar() || calendar;
             const navButton = calendar.querySelector(selector) ||
@@ -124,6 +125,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               calendarHtml:calendar.outerHTML.slice(0,1200),frameUrl:location.href
             };
             navButton.click();
+            navigationSteps++;
             await new Promise(resolve => setTimeout(resolve, 180));
           }
           calendar = popupCalendar() || calendar;
@@ -133,7 +135,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             .find(el => el.getAttribute('data-value') === cellValue);
           if (!cell) return {
             dateSet:false,message:'Takvim açıldı fakat hedef gün görünür takvim hücrelerinde bulunamadı.',
-            target:wanted,visible:input.value,shownMonth:readShownMonth(),navigationSteps,apiAttempt,
+            target:wanted,visible:input.value,monthDelta,navigationSteps,apiAttempt,
             calendarDates:[...calendar.querySelectorAll('td.dx-calendar-cell[data-value]')].map(x=>x.getAttribute('data-value')).slice(0,70),
             frameUrl:location.href
           };
