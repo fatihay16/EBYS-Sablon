@@ -1647,7 +1647,32 @@
     }
     clk(finalTransfer);
     await sleep(1000);
-    dbg('Evrak No ' + wantedNo + ' seçildi ve iki aktarım adımı tamamlandı. Saklanan Kayıt Tarihi=' + (window.__ebysxLastIlgiKayitTarihi || '(bulunamadı)') + '.');
+
+    // EBYS'nin otomatik oluşturduğu "tarih tarihli dilekçe" metnini,
+    // girilen kişi/kurum + kayıt tarihi + evrak numarasıyla oluşturulan metinle değiştir.
+    const kayitTarihiMetin = String(window.__ebysxLastIlgiKayitTarihi || '').trim();
+    const kisiSonHarf = Array.from(wantedPerson).filter(ch => /[\\p{L}]/u.test(ch)).pop() || '';
+    const sonUnlu = (kisiSonHarf && /[aeıioöuü]/i.test(kisiSonHarf))
+      ? kisiSonHarf.toLocaleLowerCase('tr')
+      : (Array.from(wantedPerson).reverse().find(ch => /[aeıioöuü]/i.test(ch)) || '').toLocaleLowerCase('tr');
+    const ekTablosu = { a:'ın', ı:'ın', e:'in', i:'in', o:'un', u:'un', ö:'ün', ü:'ün' };
+    const iyelikEki = (/[aeıioöuü]/i.test(kisiSonHarf) ? 'n' : '') + (ekTablosu[sonUnlu] || 'in');
+    const ilgiMetni = wantedPerson + iyelikEki + ' ' + kayitTarihiMetin.split(/\\s+/)[0] +
+      ' tarih ve ' + wantedNo + ' kayıt sayılı dilekçesi.';
+    const aciklamaInput = [...document.querySelectorAll('input[maxlength="255"]')]
+      .find(input => !root.contains(input) && isVisible(input));
+    if (aciklamaInput && wantedPerson && kayitTarihiMetin && wantedNo) {
+      aciklamaInput.focus();
+      setNative(aciklamaInput, ilgiMetni);
+      aciklamaInput.dispatchEvent(new Event('input', { bubbles:true }));
+      aciklamaInput.dispatchEvent(new Event('change', { bubbles:true }));
+      aciklamaInput.blur();
+      dbg('İlgi açıklaması otomatik metnin yerine yazıldı: ' + ilgiMetni);
+    } else {
+      dbg('Aktarım tamamlandı ancak açıklama alanı veya gerekli bilgi bulunamadı. Kişi/kurum=' +
+        wantedPerson + ' | Kayıt Tarihi=' + kayitTarihiMetin + ' | Evrak No=' + wantedNo);
+    }
+    dbg('Evrak No ' + wantedNo + ' seçildi ve iki aktarım adımı tamamlandı. Saklanan Kayıt Tarihi=' + (kayitTarihiMetin || '(bulunamadı)') + '.');
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
