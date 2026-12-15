@@ -692,7 +692,7 @@
       const sinirIfrazi = `tevhit sonucu oluşan ${adaOn}"a" parsel kırsal yerleşim alan sınırından ifraz edilerek ${adaOn}"b" ve ${adaOn}"c" parseller oluşturulması`;
       const cinsDegisikligi = cinsVar
         ? `, ifraz sonucu oluşan ${adaOn}"${ic}" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından`
-        : '';
+        : ',';
       const sonIfraz = `${adaOn}"${ic}" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ifraz edilmesi`;
       const k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümlerine göre ${tevhit}, ${sinirIfrazi}${cinsDegisikligi} ${sonIfraz} talep edilmektedir.`;
       const k2 = `İlçenin ${M} Mahallesi ${apK} kırsal yerleşme alanında kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine ve ${m27} ${tevhit}, tevhit sonucu oluşan ${adaOn}"a" parsel, kırsal yerleşim alan sınırından, ${adaOn}"${dis}" parsel kırsal yerleşim alanı dışında kalacak şekilde ifraz edilerek ${adaOn}"b" ve ${adaOn}"c" parseller oluşturulması${cinsDegisikligi} ${sonIfraz} sakınca bulunmamaktadır.`;
