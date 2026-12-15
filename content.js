@@ -1406,20 +1406,54 @@
       return;
     }
 
-    // EBYS date-box alanı dd.MM.yyyy biçiminde metin kabul ediyor.
-    // Takvimi açmaya çalışmak yerine DevExtreme'in dinlediği input/change olaylarıyla
-    // tarih değerini kendi özel biçiminde alana yaz.
-    dateInput.focus();
-    setNative(dateInput, targetTR);
-    dateInput.dispatchEvent(new KeyboardEvent('keyup', {
-      bubbles:true, cancelable:true, key:'5', code:'Digit5'
-    }));
-    dateInput.dispatchEvent(new Event('change', {bubbles:true}));
-    dateInput.blur();
-    await sleep(500);
+    // DevExtreme date-box değerini input.value üzerinden değil, widget API'sinden değiştir.
+    // Böylece ekrandaki metinle birlikte Angular/DevExtreme modelindeki tarih de güncellenir.
+    const dateEditor = dateInput.closest('.dx-datebox') ||
+      startDateWidget.querySelector('.dx-datebox');
+    let dateInstance = null;
+    try {
+      const dxDateBox = window.DevExpress?.ui?.dxDateBox;
+      if (dxDateBox?.getInstance && dateEditor) dateInstance = dxDateBox.getInstance(dateEditor);
+      if (!dateInstance && dxDateBox?.getInstance) dateInstance = dxDateBox.getInstance(startDateWidget);
+    } catch (e) {
+      dbg('DevExtreme tarih bileşeni instance erişimi: ' + (e?.message || e));
+    }
+    // Bazı EBYS sürümlerinde DevExtreme jQuery eklentisi üzerinden erişiliyor.
+    if (!dateInstance) {
+      try {
+        const jq = window.jQuery || window.$;
+        const jqTarget = dateEditor || startDateWidget;
+        if (jq && jqTarget && typeof jq(jqTarget).dxDateBox === 'function') {
+          dateInstance = jq(jqTarget).dxDateBox('instance');
+        }
+      } catch (e) {
+        dbg('jQuery tarih bileşeni erişimi: ' + (e?.message || e));
+      }
+    }
+    if (!dateInstance) {
+      dbg('DevExtreme dxDateBox instance bulunamadı; tarih değiştirilmedi ve arama yapılmadı.');
+      return;
+    }
+    try {
+      dateInstance.option('value', new Date(
+        targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 12, 0, 0
+      ));
+    } catch (e) {
+      dbg('DevExtreme tarih değeri atanamadı: ' + (e?.message || e));
+      return;
+    }
+    await sleep(700);
     const actualStartDate = String(dateInput.value || '').trim();
-    dbg('Evrak Tarihi Başlangıç ayarlandı. Hedef=' + targetTR + ' | kutuda görünen=' + actualStartDate);
-    if (actualStartDate !== targetTR && actualStartDate !== targetISO) {
+    const hiddenStartDate = String(startDateWidget.querySelector('input[type="hidden"]')?.value || '').trim();
+    const instanceDate = dateInstance.option('value');
+    const instanceISO = instanceDate instanceof Date && !Number.isNaN(instanceDate.getTime())
+      ? instanceDate.getFullYear() + '-' + pad2(instanceDate.getMonth() + 1) + '-' + pad2(instanceDate.getDate())
+      : '';
+    dbg('Evrak Tarihi Başlangıç kontrolü. Hedef=' + targetTR +
+      ' | kutuda görünen=' + actualStartDate +
+      ' | gizli değer=' + hiddenStartDate +
+      ' | widget değeri=' + instanceISO);
+    if (instanceISO !== targetISO || (actualStartDate !== targetTR && hiddenStartDate !== targetISO)) {
       dbg('Başlangıç tarihi doğrulanamadı; arama yapılmadı.');
       return;
     }
