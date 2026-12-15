@@ -424,12 +424,13 @@
     { id: 'ifraztest', ad: 'İfraz Test', ac: 'İfraz şablonunun kopyası; Sistem İçi İlgi denemeleri için.', n: 4 },
     { id: 'tevhitifraz', ad: 'KYA içi tevhit + ifraz', ac: 'Parseller önce tevhit edilir ("a" parsel), sonra "a" parsel ifraz edilir (b, c, d ...)', n: 3 },
     { id: 'kyasinir', ad: 'KYA sınırından ifraz', ac: 'Parsel KYA sınırından "a" ve "b" olarak ifraz edilir; "b" parsel (cins değişikliğiyle) c, d, e ... diye ifraz edilir', n: 5, cins: 'Arsa', cinsVar: true },
+    { id: 'kyasinirtehvit', ad: 'KYA sınırından tevhit + ifraz', ac: 'Parseller önce tevhit edilerek "a" oluşturulur; ardından KYA sınırından "b" ve "c" olarak ifraz edilir, içeride kalan parsel cins değişikliğiyle d, e, f ... diye ifraz edilir.', n: 5, cins: 'Arsa', cinsVar: true },
   ];
   let CUR = null;                                  // seçili şablon id'si; null = liste görünür
   // tevhitte oluşan parsel "a", ifraz parçaları b'den başlar; KYA sınırında ilk ifraz "a" ve "b", ikinci ifraz c'den başlar
   let KSEN = 'iki';                                  // KYA sınırı şablonu senaryosu: 'iki' = 2 aşamalı, 'tek' = tek ifraz
   let OUT = new Set(['a']);                          // KYA sınırı dışında kalan parsel(ler)
-  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : CUR === 'kyasinir' ? (KSEN === 'tek' ? ALL : ALL.slice(2)) : ALL);
+  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : CUR === 'kyasinirtehvit' ? ALL.slice(3) : CUR === 'kyasinir' ? (KSEN === 'tek' ? ALL : ALL.slice(2)) : ALL);
 
   const root = document.createElement('div');
   root.id = 'ebysx-root';
@@ -617,23 +618,28 @@
   }
   // ---- KYA sınırından ifraz: senaryo + sınır dışı parsel seçimi ----
   const SENARYOLAR = [['iki', '2 aşamalı (önce a/b, sonra ifraz)'], ['tek', 'Tek ifraz']];
-  const outAdaylari = () => (KSEN === 'iki' ? ['a', 'b'] : LET().filter(h => sel.has(h)));
+  const outAdaylari = () => CUR === 'kyasinirtehvit' ? ['b', 'c'] : (KSEN === 'iki' ? ['a', 'b'] : LET().filter(h => sel.has(h)));
   function drawKya() {
-    const kya = CUR === 'kyasinir';
+    const kya = CUR === 'kyasinir' || CUR === 'kyasinirtehvit';
     root.querySelectorAll('.t-kya').forEach(e => { e.style.display = kya ? '' : 'none'; });
     $('x-cinsblk').style.display = ''; // Tek ifrazda da cins değişikliği isteğe bağlıdır.
-    $('x-nlbl').textContent = !kya ? 'İfraz sayısı' : (KSEN === 'iki' ? '2. ifraz parça sayısı (c\'den başlar)' : 'Toplam parsel sayısı (a\'dan başlar)');
+    $('x-nlbl').textContent = !kya ? 'İfraz sayısı' : (CUR === 'kyasinirtehvit' ? 'Son ifraz parça sayısı (d’den başlar)' : (KSEN === 'iki' ? '2. ifraz parça sayısı (c\'den başlar)' : 'Toplam parsel sayısı (a\'dan başlar)'));
     if (!kya) return;
     $('x-sen').innerHTML = '';
-    SENARYOLAR.forEach(([id, ad]) => {
-      const c = document.createElement('span'); c.className = 'ebysx-chip' + (KSEN === id ? ' on' : ''); c.textContent = ad;
-      c.onclick = () => { if (KSEN === id) return; KSEN = id; set('kya_sen', id); $('x-n').value = 5; resetFromN(); };
+    if (CUR === 'kyasinirtehvit') {
+      const c = document.createElement('span'); c.className = 'ebysx-chip on'; c.textContent = 'Tevhit sonrası KYA sınırından ifraz';
       $('x-sen').appendChild(c);
-    });
+    } else {
+      SENARYOLAR.forEach(([id, ad]) => {
+        const c = document.createElement('span'); c.className = 'ebysx-chip' + (KSEN === id ? ' on' : ''); c.textContent = ad;
+        c.onclick = () => { if (KSEN === id) return; KSEN = id; set('kya_sen', id); $('x-n').value = 5; resetFromN(); };
+        $('x-sen').appendChild(c);
+      });
+    }
     const aday = outAdaylari();
     OUT = new Set([...OUT].filter(h => aday.includes(h)));
     if (!OUT.size && aday.length) OUT.add(aday[0]);
-    if (KSEN === 'iki' && OUT.size > 1) OUT = new Set([[...OUT][0]]);
+    if ((KSEN === 'iki' || CUR === 'kyasinirtehvit') && OUT.size > 1) OUT = new Set([[...OUT][0]]);
     $('x-out').innerHTML = '';
     aday.forEach(h => {
       const c = document.createElement('span'); c.className = 'ebysx-chip' + (OUT.has(h) ? ' on' : ''); c.textContent = h;
@@ -676,6 +682,22 @@
     const n = sel.size;
     // İşlem sonucu oluşan parseller (a, b, c ...) aynı adada oluşur: ada varsa her anışta "700 ada "b", "c" parseller" yazılır
     const adaOn = A ? `${A} ada ` : '';
+    if (CUR === 'kyasinirtehvit') {
+      const kaynakParseller = parselListesi();
+      const apK = adaOn + `${joinVe(kaynakParseller)} nolu parseller`;
+      const dis = [...OUT][0] || 'b';
+      const ic = dis === 'b' ? 'c' : 'b';
+      const m27 = `İmar Kanunu madde 27: "Köy yerleşik alan sınırlarının parselleri bölmesi durumunda yerleşik alan sınırı 5403 sayılı Kanun hükümlerine tabi olmaksızın ifraz hattı olarak kabul edilir" hükmüne göre`;
+      const tevhit = `tevhit edilerek ${adaOn}"a" parsel oluşturulması`;
+      const sinirIfrazi = `tevhit sonucu oluşan ${adaOn}"a" parsel kırsal yerleşim alan sınırından ifraz edilerek ${adaOn}"b" ve ${adaOn}"c" parseller oluşturulması`;
+      const cinsDegisikligi = cinsVar
+        ? `, ifraz sonucu oluşan ${adaOn}"${ic}" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından`
+        : '';
+      const sonIfraz = `${adaOn}"${ic}" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ifraz edilmesi`;
+      const k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümlerine göre ${tevhit}, ${sinirIfrazi}${cinsDegisikligi} ${sonIfraz} talep edilmektedir.`;
+      const k2 = `İlçenin ${M} Mahallesi ${apK} kırsal yerleşme alanında kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine ve ${m27} ${tevhit}, tevhit sonucu oluşan ${adaOn}"a" parsel, kırsal yerleşim alan sınırından, ${adaOn}"${dis}" parsel kırsal yerleşim alanı dışında kalacak şekilde ifraz edilerek ${adaOn}"b" ve ${adaOn}"c" parseller oluşturulması${cinsDegisikligi} ${sonIfraz} sakınca bulunmamaktadır.`;
+      return [k1, k2, `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`].map(esc).join('<br>');
+    }
     if (CUR === 'kyasinir') {
       const apK = adaOn + `${P} nolu parsel`;
       const harf = h => `"${h}"`;
@@ -2019,15 +2041,16 @@
     const t = SABLONLAR.find(x => x.id === id); if (!t) return;
     CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
     $('x-tname').textContent = t.ad;
-    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id !== 'tevhitifraz' ? '' : 'none'; });
+    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = (id !== 'tevhitifraz' && id !== 'kyasinirtehvit') ? '' : 'none'; });
     // Sistem İçi İlgi aktarımı ve Sayı sütununa göre cümle kurma özelliği:
     // KYA içi ifraz, tevhit + ifraz ve KYA sınırından ifraz şablonlarında da kullanılabilir.
-    const ilgiAktif = ['ifraz', 'ifraztest', 'tevhitifraz', 'kyasinir'].includes(id);
+    const ilgiAktif = ['ifraz', 'ifraztest', 'tevhitifraz', 'kyasinir', 'kyasinirtehvit'].includes(id);
     $('x-ilgi-test').style.display = ilgiAktif ? '' : 'none';
     $('x-ilgi-fields').style.display = ilgiAktif ? '' : 'none';
     $('x-ilgi-test').textContent = id === 'ifraztest' ? 'Sistem İçi İlgi Testi' : 'Sistem İçi İlgi Aktar';
-    root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
+    root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = (id === 'tevhitifraz' || id === 'kyasinirtehvit') ? '' : 'none'; });
     if (id === 'kyasinir') { KSEN = get('kya_sen', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['a']); }
+    if (id === 'kyasinirtehvit') { KSEN = 'iki'; OUT = new Set(['b']); }
     $('x-cinsvar').checked = !!t.cinsVar;
     $('x-cins').value = t.cins ? get('cins_' + id, t.cins) : get('cins', '');
     $('x-n').max = LET().length; $('x-n').value = get('n_' + id, t.n); resetFromN();
