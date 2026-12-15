@@ -513,7 +513,15 @@
       <div><label><span id="x-nlbl">İfraz sayısı</span>: <b id="x-nv" style="color:#1565c0;font-size:14px">4</b></label><input type="range" id="x-n" min="1" max="29" step="1" value="4" style="padding:0;height:22px"></div>
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
-    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button><button class="act b" id="x-ilgi-test" style="display:none;background:#6a1b9a">Sistem İçi İlgi Testi</button>
+    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
+    <div id="x-ilgi-fields" style="display:none;border:1px solid #d1c4e9;background:#faf7ff;border-radius:6px;padding:7px;margin:7px 0">
+      <b style="display:block;color:#6a1b9a;margin-bottom:5px">Sistem İçi İlgi</b>
+      <div class="row">
+        <div><label>İlgi Kişi/Kurum</label><input type="text" id="x-ilgi-kisi" placeholder="Örn. Deneyim Harita"></div>
+        <div><label>Evrak No</label><input type="text" id="x-ilgi-evrakno" inputmode="numeric" placeholder="Örn. 29788"></div>
+      </div>
+    </div>
+    <button class="act b" id="x-ilgi-test" style="display:none;background:#6a1b9a">Sistem İçi İlgi Testi</button>
     <h4 class="ebysx-sel" style="user-select:text;-webkit-user-select:text">Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace;user-select:text;-webkit-user-select:text;cursor:text;pointer-events:auto" readonly></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button><div style="margin-top:4px"><input type="text" id="x-net-q" placeholder="Evrak no (örn. 29542)" style="width:55%;box-sizing:border-box;padding:3px;border:1px solid #999;border-radius:4px"> <button class="act b" id="x-net" style="margin:2px 0">Ağda ara</button> <button class="act b" id="x-ilgi" style="margin:2px 0">İlgiyi düzelt</button></div>
     <h4>Standart Dosya Planı</h4>
     <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
@@ -1367,6 +1375,47 @@
     dbg('TIKLAMA SONRASI: ' + (comp ? 'ebys-evrak-arama bileşeni açıldı.' : 'arama bileşeni açılmadı.') +
       '\nAlanlar=' + JSON.stringify(fields) + '\nButonlar=' + JSON.stringify(buttons) +
       '\nGrid sütunları=' + JSON.stringify(gridHeaders));
+    if (!comp) return;
+
+    // Test formundaki Evrak No ile EBYS arama penceresinde arama yap.
+    const wantedNo = String($('x-ilgi-evrakno').value || '').trim();
+    const wantedPerson = String($('x-ilgi-kisi').value || '').trim();
+    if (!wantedNo) { dbg('Evrak No girilmedi; arama yapılmadı.'); return; }
+    const numberWidget = [...comp.querySelectorAll('dx-number-box,dx-text-box')].find(w => {
+      const lab = norm(w.querySelector('.dx-texteditor-label,.dx-field-item-label-text,label')?.textContent || '');
+      const attrs = [...w.querySelectorAll('input')].map(x => norm([x.getAttribute('aria-label'),x.id,x.name,x.getAttribute('placeholder')].filter(Boolean).join(' '))).join(' ');
+      return /evrak\s*no/.test(lab + ' ' + attrs);
+    });
+    const numberInput = numberWidget?.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+    if (!numberInput) { dbg('EBYS arama penceresinde Evrak No alanı bulunamadı.'); return; }
+    setNative(numberInput, wantedNo);
+    dbg('Arama penceresinin Evrak No alanına ' + wantedNo + ' yazıldı.' +
+      (wantedPerson ? '\nİlgi kişi/kurum bilgisi: ' + wantedPerson : ''));
+    const searchButton = [...comp.querySelectorAll('button,[role="button"]')].find(b => isVisible(b) && norm(b.innerText || b.textContent) === 'ara');
+    if (!searchButton) { dbg('"Ara" düğmesi bulunamadı; arama gönderilmedi.'); return; }
+    clk(searchButton);
+    dbg('Ara düğmesine basıldı; sonuçlar bekleniyor...');
+    let matchRow = null;
+    for (let wait = 0; wait < 40 && !matchRow; wait++) {
+      await sleep(300);
+      const rows = [...comp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible);
+      matchRow = rows.find(row => {
+        const firstCell = row.querySelector('td');
+        return firstCell && norm(firstCell.textContent) === norm(wantedNo);
+      }) || null;
+    }
+    if (!matchRow) {
+      const rowTexts = [...comp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible)
+        .slice(0,10).map(row => norm(row.innerText || row.textContent));
+      dbg('Evrak No ' + wantedNo + ' için eşleşen sonuç satırı bulunamadı. İlk sonuçlar=' + JSON.stringify(rowTexts));
+      return;
+    }
+    matchRow.scrollIntoView({block:'center'});
+    clk(matchRow);
+    await sleep(500);
+    dbg('EŞLEŞEN EVRAK SEÇİLDİ: ' + norm(matchRow.innerText || matchRow.textContent) +
+      '\nKişi/Kurum notu: ' + (wantedPerson || '(girilmedi)') +
+      '\nŞimdilik yalnızca sonuç satırı seçildi; "İlgi olarak aktar" düğmesine basılmadı.');
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
@@ -1597,6 +1646,7 @@
     $('x-tname').textContent = t.ad;
     root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id !== 'tevhitifraz' ? '' : 'none'; });
     $('x-ilgi-test').style.display = id === 'ifraztest' ? '' : 'none';
+    $('x-ilgi-fields').style.display = id === 'ifraztest' ? '' : 'none';
     root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
     if (id === 'kyasinir') { KSEN = get('kya_sen', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['a']); }
     $('x-cinsvar').checked = !!t.cinsVar;
