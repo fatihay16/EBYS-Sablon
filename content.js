@@ -1483,8 +1483,14 @@
     const kayitTarihi = String(kayitTarihiHucre?.textContent || '').trim();
     window.__ebysxLastIlgiKayitTarihi = kayitTarihi;
     window.__ebysxLastIlgiEvrakNo = wantedNo;
+    // Evrak No'nun solundaki Sayı sütunu doluysa kayıt sayılı yazıdır.
+    const solSayiHucre = matchRow.querySelector('td[aria-colindex="2"]');
+    const solSayiDegeri = String(solSayiHucre?.textContent || '').trim();
+    window.__ebysxLastIlgiSayiliYazi = !!solSayiDegeri;
     dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (8. sütun)=' +
-      (kayitTarihi || 'hücre boş veya bulunamadı') + '. Tarih sonraki işlem için saklandı.');
+      (kayitTarihi || 'hücre boş veya bulunamadı') + ' | solundaki Sayı hücresi=' +
+      (solSayiDegeri || '(boş)') + ' | sayılı yazı=' + !!solSayiDegeri +
+      '. Tarih ve yazı türü saklandı.');
     matchRow.scrollIntoView({block:'center'});
     await sleep(250);
     // EBYS grid'inde dx-command-select hücresi boş (&nbsp;); seçim DevExtreme klavye
@@ -1665,8 +1671,9 @@
     const ekTablosu = { a:'ın', ı:'ın', e:'in', i:'in', o:'un', u:'un', ö:'ün', ü:'ün' };
     // Özel adlara gelen ek kesmeyle ayrılır: Harita'nın, Kurumun değil Kurum'un.
     const iyelikEki = (/[aeıioöuü]/i.test(kisiSonHarf) ? 'n' : '') + (ekTablosu[sonUnlu] || 'in');
+    const sayiliYaziMi = window.__ebysxLastIlgiSayiliYazi === true;
     const ilgiMetni = wantedPerson + "'" + iyelikEki + ' ' + kayitTarihiMetin +
-      ' tarih ve ' + wantedNo + ' kayıt sayılı dilekçesi.';
+      ' tarih ve ' + wantedNo + (sayiliYaziMi ? ' sayılı yazısı.' : ' kayıt sayılı dilekçesi.');
     const aciklamaAdaylari = [...document.querySelectorAll('input[maxlength="255"]')]
       .filter(input => !root.contains(input));
     const aciklamaInput = aciklamaAdaylari.find(isVisible) || aciklamaAdaylari[0] || null;
@@ -1680,6 +1687,7 @@
       aciklamaInput.dispatchEvent(new Event('change', { bubbles:true }));
       aciklamaInput.blur();
       dbg('İlgi açıklaması otomatik metnin yerine yazıldı: ' + ilgiMetni);
+      ilgiKullanimArtir(wantedPerson);
     } else {
       dbg('Aktarım tamamlandı ancak açıklama alanı veya gerekli bilgi bulunamadı. Kişi/kurum=' +
         wantedPerson + ' | Kayıt Tarihi=' + kayitTarihiMetin + ' | Evrak No=' + wantedNo);
@@ -1691,18 +1699,40 @@
 
   // İlgi kişi/kurum/yer listesi: açılır panelde gösterilir, tarayıcıda kalıcı saklanır.
   const ILGI_LIST_KEY = 'ilgiKisiKurumYerListesi';
+  // Eski sürümdeki düz metin dizisi de okunur; yeni biçimde kullanım sayısı saklanır.
   const ilgiListeOku = () => {
     try {
       const v = JSON.parse(get(ILGI_LIST_KEY, '[]'));
-      return Array.isArray(v) ? [...new Set(v.map(x => String(x || '').trim()).filter(Boolean))] : [];
+      if (!Array.isArray(v)) return [];
+      const tekil = [];
+      v.forEach(x => {
+        const item = typeof x === 'string'
+          ? { ad: x.trim(), kullanim: 0 }
+          : { ad: String(x?.ad || '').trim(), kullanim: Math.max(0, Number(x?.kullanim) || 0) };
+        if (!item.ad) return;
+        const eski = tekil.find(y => y.ad.toLocaleLowerCase('tr') === item.ad.toLocaleLowerCase('tr'));
+        if (eski) eski.kullanim = Math.max(eski.kullanim, item.kullanim);
+        else tekil.push(item);
+      });
+      return tekil;
     } catch (_) { return []; }
   };
-  const ilgiListeYaz = liste => set(ILGI_LIST_KEY, JSON.stringify([...new Set(liste.map(x => String(x || '').trim()).filter(Boolean))]));
+  const ilgiListeYaz = liste => set(ILGI_LIST_KEY, JSON.stringify(liste));
+  function ilgiKullanimArtir(ad) {
+    const anahtar = String(ad || '').trim().toLocaleLowerCase('tr');
+    const liste = ilgiListeOku();
+    const kayit = liste.find(x => x.ad.toLocaleLowerCase('tr') === anahtar);
+    if (!kayit) return;
+    kayit.kullanim++;
+    ilgiListeYaz(liste);
+    ilgiListeCiz();
+    dbg('İlgi kişi/kurum kullanım sayısı artırıldı: ' + kayit.ad + ' (' + kayit.kullanim + ')');
+  }
   function ilgiListeCiz() {
     const box = $('x-ilgi-kisi-liste');
     const q = String($('x-ilgi-kisi-ara').value || '').trim().toLocaleLowerCase('tr');
-    const liste = ilgiListeOku();
-    const gorunen = liste.filter(x => !q || x.toLocaleLowerCase('tr').includes(q));
+    const liste = ilgiListeOku().sort((a,b) => b.kullanim - a.kullanim || a.ad.localeCompare(b.ad, 'tr'));
+    const gorunen = liste.filter(x => !q || x.ad.toLocaleLowerCase('tr').includes(q));
     box.innerHTML = '';
     $('x-ilgi-kisi-ac').textContent = 'Kayıtlıları Göster (' + liste.length + ') ' + ($('x-ilgi-kisi-pop').style.display === 'none' ? '▾' : '▴');
     if (!liste.length) {
@@ -1717,7 +1747,8 @@
       bilgi.style.cssText = 'padding:7px;color:#777;font-size:11px';
       box.appendChild(bilgi); return;
     }
-    gorunen.forEach(ad => {
+    gorunen.forEach(item => {
+      const ad = item.ad;
       const satir = document.createElement('div');
       satir.style.cssText = 'display:flex;align-items:center;gap:4px;padding:2px 3px;border-bottom:1px solid #eee';
       const sec = document.createElement('button');
@@ -1730,7 +1761,7 @@
       sil.type = 'button'; sil.textContent = '×'; sil.title = 'Listeden sil';
       sil.style.cssText = 'border:0;border-radius:3px;background:#fbe9e7;color:#b71c1c;padding:3px 9px;cursor:pointer;font-size:15px';
       sil.onclick = () => {
-        ilgiListeYaz(ilgiListeOku().filter(x => x !== ad));
+        ilgiListeYaz(ilgiListeOku().filter(x => x.ad !== ad));
         if ($('x-ilgi-kisi').value === ad) $('x-ilgi-kisi').value = '';
         ilgiListeCiz();
       };
@@ -1748,8 +1779,8 @@
     const ad = String($('x-ilgi-kisi').value || '').trim();
     if (!ad) { dbg('Listeye eklenecek kişi/kurum/yer adını yazın.'); $('x-ilgi-kisi').focus(); return; }
     const liste = ilgiListeOku();
-    if (!liste.some(x => x.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) {
-      liste.push(ad); liste.sort((a,b) => a.localeCompare(b, 'tr')); ilgiListeYaz(liste);
+    if (!liste.some(x => x.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) {
+      liste.push({ ad, kullanim: 0 }); ilgiListeYaz(liste);
       dbg('İlgi listesine eklendi: ' + ad);
     } else dbg('Bu kayıt listede zaten var: ' + ad);
     $('x-ilgi-kisi-pop').style.display = 'block';
