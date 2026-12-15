@@ -1483,13 +1483,18 @@
     const kayitTarihi = String(kayitTarihiHucre?.textContent || '').trim();
     window.__ebysxLastIlgiKayitTarihi = kayitTarihi;
     window.__ebysxLastIlgiEvrakNo = wantedNo;
-    // Evrak No'nun solundaki Sayı sütunu doluysa kayıt sayılı yazıdır.
-    const solSayiHucre = matchRow.querySelector('td[aria-colindex="2"]');
-    const solSayiDegeri = String(solSayiHucre?.textContent || '').trim();
-    window.__ebysxLastIlgiSayiliYazi = !!solSayiDegeri;
+    // Grid'de Evrak No'nun SAĞINDA yer alan ilk veri hücresi "Sayı" sütunudur.
+    // Sabit seçim sütunu ve aria-colindex farklılıklarına takılmamak için Evrak No
+    // hücresini bulup hemen sonraki hücreyi okuyoruz.
+    const evrakNoHucre = [...matchRow.querySelectorAll('td')].find(td =>
+      String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+    );
+    const sayiHucre = evrakNoHucre?.nextElementSibling || null;
+    const sayiDegeri = String(sayiHucre?.textContent || '').replace(/\\s+/g, ' ').trim();
+    window.__ebysxLastIlgiSayiliYazi = !!sayiDegeri;
     dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (8. sütun)=' +
-      (kayitTarihi || 'hücre boş veya bulunamadı') + ' | solundaki Sayı hücresi=' +
-      (solSayiDegeri || '(boş)') + ' | sayılı yazı=' + !!solSayiDegeri +
+      (kayitTarihi || 'hücre boş veya bulunamadı') + ' | sağındaki Sayı hücresi=' +
+      (sayiDegeri || '(boş veya bulunamadı)') + ' | sayılı yazı=' + !!sayiDegeri +
       '. Tarih ve yazı türü saklandı.');
     matchRow.scrollIntoView({block:'center'});
     await sleep(250);
