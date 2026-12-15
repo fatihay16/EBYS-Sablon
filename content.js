@@ -1276,21 +1276,48 @@
     const exact = (scope, label) => [...scope.querySelectorAll('body *')].filter(el =>
       !root.contains(el) && isVisible(el) && el.children.length <= 4 && norm(el.textContent) === norm(label)
     ).sort((x,y) => x.textContent.length-y.textContent.length)[0] || null;
-    // Önce Ekler akışındakiyle aynı şekilde ana akordiyonu aç.
-    const sectionHeader = [...document.querySelectorAll('body *')].filter(el =>
-      !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
-      norm(el.textContent) === norm('Ekler ve İlgiler')
-    ).sort((x,y)=>x.textContent.length-y.textContent.length)[0];
-    const hasIlgilerPanel = [...document.querySelectorAll('body *')].some(el =>
-      !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
-      /^ilgiler(?:\s*\(\d+\))?$/.test(norm(el.textContent))
-    );
-    if (!hasIlgilerPanel && sectionHeader) {
-      dbg('"Ekler ve İlgiler" kapalı görünüyor; başlık açılıyor...');
-      clk(sectionHeader);
-      await sleep(1000);
-    } else {
+    // Ekler akışındaki başlık bulucusunu kullan; gerçek akordiyon başlığını hedefle.
+    const sectionText = findText(/^Ekler\\s*ve\\s*İlgiler$/i);
+    const panelIsOpen = () => {
+      const leaf = findText(/^Ekler\\s*\\(\\d+\\)$/i);
+      const ilgiler = findText(/^İlgiler(?:\\s*\\(\\d+\\))?$/i);
+      return !!(leaf || ilgiler);
+    };
+    if (!panelIsOpen() && sectionText) {
+      dbg('"Ekler ve İlgiler" kapalı görünüyor; akordiyon başlığı açılıyor...');
+      const candidates = [];
+      let p = sectionText;
+      for (let i = 0; i < 7 && p; i++, p = p.parentElement) {
+        if (p.matches && p.matches('.dx-accordion-item-title,.dx-accordion-item,.dx-accordion-item-header,[role="button"],button')) candidates.push(p);
+        const clickable = p.querySelector && p.querySelector('.dx-accordion-item-title,[role="button"],button');
+        if (clickable && !candidates.includes(clickable)) candidates.push(clickable);
+      }
+      if (!candidates.includes(sectionText)) candidates.unshift(sectionText);
+      let opened = false;
+      for (const target of candidates) {
+        if (!target || !isVisible(target)) continue;
+        dbg('Akordiyon tıklama adayı: ' + target.tagName + '.' + String(target.className || '').slice(0,100));
+        clk(target);
+        await sleep(650);
+        if (panelIsOpen()) { opened = true; break; }
+      }
+      if (!opened) {
+        const chain = [];
+        p = sectionText;
+        for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
+          chain.push(p.tagName + '.' + String(p.className || '').slice(0,90) +
+            ' aria-expanded=' + p.getAttribute('aria-expanded') +
+            ' html=' + p.outerHTML.slice(0,220));
+        }
+        dbg('AKORDİYON AÇILAMADI. BAŞLIK=' + (sectionText.outerHTML || '').slice(0,500) + '\\nÜST ÖĞELER=' + chain.join('\\n'));
+        return;
+      }
+      dbg('"Ekler ve İlgiler" bölümü açıldı.');
+    } else if (panelIsOpen()) {
       dbg('"Ekler ve İlgiler" bölümü zaten açık.');
+    } else {
+      dbg('"Ekler ve İlgiler" başlık metni bulunamadı.');
+      return;
     }
     const basliklar = [...document.querySelectorAll('body *')].filter(el =>
       !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
