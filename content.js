@@ -1411,66 +1411,71 @@
     await sleep(250);
     clk(searchButton);
     dbg('Evrak No kutusunda ' + actualNo + ' doğrulandı; Ara düğmesine basıldı.');
+    dbg('Ara komutu gönderildi; sonuç tablosu yenilenmesi bekleniyor...');
     let matchRow = null;
-    for (let wait = 0; wait < 40 && !matchRow; wait++) {
+    let lastRows = [];
+    for (let wait = 0; wait < 50 && !matchRow; wait++) {
       await sleep(300);
-      const rows = [...comp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible);
-      matchRow = rows.find(row => {
-        const firstCell = row.querySelector('td');
-        return firstCell && norm(firstCell.textContent) === norm(wantedNo);
-      }) || null;
+      // Angular/DevExtreme tabloyu yeniden oluşturabilir; her turda bileşeni ve satırları yeniden al.
+      const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
+      const gridRows = [...liveComp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible);
+      lastRows = gridRows.slice(0, 12).map(row => norm(row.innerText || row.textContent));
+      matchRow = gridRows.find(row => [...row.querySelectorAll('td')].some(cell =>
+        String(cell.textContent || '').replace(/\\s/g, '') === wantedNo
+      )) || null;
     }
     if (!matchRow) {
-      const rowTexts = [...comp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible)
-        .slice(0,10).map(row => norm(row.innerText || row.textContent));
-      dbg('Evrak No ' + wantedNo + ' için eşleşen sonuç satırı bulunamadı. İlk sonuçlar=' + JSON.stringify(rowTexts));
+      dbg('Arama sonrası Evrak No ' + wantedNo + ' bulunamadı. Görünen ilk satırlar=' + JSON.stringify(lastRows) +
+        '\\nTablo satır sayısı=' + lastRows.length + '\\nEvrak No alanı=' + actualNo);
       return;
     }
     matchRow.scrollIntoView({block:'center'});
-    // Satırın solundaki seçim kutusunu işaretle.
-    const checkbox = matchRow.querySelector('.dx-checkbox');
+    await sleep(250);
+    // DevExtreme seçim sütunu farklı sınıflarla üretilebildiğinden, önce bilinen seçim hücrelerini ara.
+    const selectCell = matchRow.querySelector('td.dx-command-select, td[aria-label*="Select"], td[aria-label*="Seç"], .dx-select-checkbox');
+    const checkbox = (selectCell || matchRow).querySelector('.dx-checkbox');
     const checkboxIcon = checkbox?.querySelector('.dx-checkbox-icon');
     if (!checkbox || !checkboxIcon) {
-      dbg('Eşleşen satır bulundu ancak sol seçim kutusu bulunamadı. Güvenlik için aktarım yapılmadı. Satır HTML=' + matchRow.outerHTML.slice(0,1000));
+      dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak satırın solundaki seçim kutusu bulunamadı. Satır HTML=' + matchRow.outerHTML.slice(0,1800));
       return;
     }
-    const isChecked = () => checkbox.getAttribute('aria-checked') === 'true' ||
-      checkbox.classList.contains('dx-checkbox-checked') ||
-      !!checkbox.querySelector('.dx-checkbox-checked');
-    if (!isChecked()) clk(checkboxIcon);
-    await sleep(400);
+    const isChecked = () => checkbox.classList.contains('dx-checkbox-checked') ||
+      checkbox.getAttribute('aria-checked') === 'true' ||
+      checkbox.querySelector('.dx-checkbox-checked') !== null;
     if (!isChecked()) {
-      dbg('Seçim kutusu tıklandı ancak işaretlendiği doğrulanamadı. Aktarım yapılmadı.');
+      checkbox.scrollIntoView({block:'center',inline:'center'});
+      clk(checkbox);
+      await sleep(500);
+    }
+    if (!isChecked()) {
+      dbg('Evrak No ' + wantedNo + ' bulundu fakat sol seçim kutusunun işaretlendiği doğrulanamadı. Checkbox HTML=' + checkbox.outerHTML.slice(0,1000));
       return;
     }
-    dbg('Evrak No ' + wantedNo + ' seçim kutusu işaretlendi.');
+    dbg('Evrak No ' + wantedNo + ' satırının solundaki seçim kutusu işaretlendi. Satır=' + norm(matchRow.innerText || matchRow.textContent));
 
-    // Seçilen kaydı İlgi olarak aktar.
-    const transferRe = /seçilenleri\s*["“]?ilgi["”]?\s*olarak\s*aktar/i;
-    const transferButton = [...comp.querySelectorAll('button')].find(b =>
+    const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
+    const transferRe = /seçilenleri\\s*["“]?ilgi["”]?\\s*olarak\\s*aktar/i;
+    const transferButton = [...liveComp.querySelectorAll('button')].find(b =>
       isVisible(b) && transferRe.test(norm(b.innerText || b.textContent)) &&
       !b.disabled && b.getAttribute('aria-disabled') !== 'true'
     );
     if (!transferButton) {
-      dbg('Seçim yapıldı fakat etkin "Seçilenleri Ilgi olarak aktar" düğmesi bulunamadı. Sonuç aktarılmadı.');
+      dbg('Seçim kutusu işaretlendi fakat etkin "Seçilenleri Ilgi olarak aktar" düğmesi bulunamadı. Aktarım yapılmadı.');
       return;
     }
     clk(transferButton);
     await sleep(900);
-
-    // Aktarım onay ekranındaki son "Aktar" düğmesini bul ve tıkla.
     const finalTransfer = [...document.querySelectorAll('button')].find(b =>
-      !root.contains(b) && isVisible(b) &&
-      norm(b.innerText || b.textContent) === 'aktar' &&
+      !root.contains(b) && isVisible(b) && norm(b.innerText || b.textContent) === 'aktar' &&
       !b.disabled && b.getAttribute('aria-disabled') !== 'true'
     );
     if (!finalTransfer) {
-      dbg('"Seçilenleri Ilgi olarak aktar" tıklandı; ancak sonraki ekrandaki tekil "Aktar" düğmesi bulunamadı. Lütfen ekrandaki durumu kontrol edin; tekrar arama başlatmayın.');
+      dbg('"Seçilenleri Ilgi olarak aktar" tıklandı; son ekrandaki "Aktar" düğmesi bulunamadı. Ekran kontrolü gerekli.');
       return;
     }
     clk(finalTransfer);
     await sleep(1000);
-    dbg('Evrak No ' + wantedNo + ' seçim kutusuyla seçildi; "Seçilenleri Ilgi olarak aktar" ve ardından son ekrandaki "Aktar" düğmesine basıldı. Kişi/Kurum: ' + (wantedPerson || '(girilmedi)') + '.');
+    dbg('Evrak No ' + wantedNo + ' seçildi ve iki aktarım adımı tamamlandı. Kişi/Kurum: ' + (wantedPerson || '(girilmedi)') + '.');
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
