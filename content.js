@@ -1516,6 +1516,40 @@
         String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
       )
     ) || currentRow;
+
+    // DevExtreme seçim sütunu sabitlenmiş ayrı bir tabloda render edilmiş olabilir.
+    // Bu durumda evrak numarasının bulunduğu satırda ikon yoktur; aynı aria-rowindex'li
+    // sabit sütun satırındaki gerçek span.dx-checkbox-icon tıklanmalıdır.
+    if (!isChecked(currentRow)) {
+      const targetRowIndex = currentRow.getAttribute('aria-rowindex');
+      const allIcons = [...(grid || document).querySelectorAll('.dx-checkbox-icon')];
+      const matchingIcons = allIcons.filter(icon => {
+        const iconRow = icon.closest('tr');
+        return iconRow &&
+          iconRow.getAttribute('aria-rowindex') === targetRowIndex &&
+          icon.closest('.dx-datagrid') === grid;
+      });
+      dbg('Sabit seçim sütunu taraması: hedef aria-rowindex=' + targetRowIndex +
+        ', eşleşen ikon=' + matchingIcons.length + ', toplam ikon=' + allIcons.length +
+        ', ikon satırları=' + JSON.stringify(allIcons.map(icon => ({
+          rowIndex: icon.closest('tr')?.getAttribute('aria-rowindex') || '',
+          rowClass: icon.closest('tr')?.className || '',
+          cellIndex: icon.closest('td')?.getAttribute('aria-colindex') || '',
+          tableClass: icon.closest('table')?.className || ''
+        }))));
+      const rowIcon = matchingIcons.find(icon => !icon.closest('.dx-checkbox-checked'));
+      if (rowIcon) {
+        rowIcon.scrollIntoView({block:'center',inline:'center'});
+        clk(rowIcon);
+        await sleep(600);
+        currentRow = [...(grid || liveRow.parentElement).querySelectorAll('tr.dx-data-row')].find(row =>
+          [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
+            String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
+          )
+        ) || currentRow;
+        dbg('Aynı satır numarasındaki sabit seçim ikonu tıklandı; seçim=' + isChecked(currentRow));
+      }
+    }
     const currentCell = currentRow.querySelector('td.dx-command-select') || currentSelectCell;
     const verified = isChecked(currentRow);
     if (!verified) {
