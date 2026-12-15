@@ -49,14 +49,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
         const host = input.closest('.dx-datebox') || input.closest('dx-date-box') ||
           input.closest('.dx-date-box');
-        const hidden = (() => {
-          let p=input;
-          for(let n=0;p&&n<10;n++,p=p.parentElement){
-            const h=p.querySelector && p.querySelector('input[type="hidden"]');
-            if(h)return h;
-          }
-          return null;
-        })();
+        // dx-date-box içinde hem formun gizli alanı hem de açılır takvimin
+        // kendi gizli alanı bulunabiliyor. En yakın hidden input form alanı olmayabilir
+        // (gönderilen DOM'da 4897-04-08 gibi geçersiz bir değer taşıyabiliyor).
+        // Bu nedenle doğrulamayı hidden input üzerinden değil, widget instance'ı
+        // ve kullanıcıya görünen tarih üzerinden yapıyoruz.
+        const calendarHidden = host.querySelector('.dx-calendar input[type="hidden"]');
         let instance = null, access = '';
         try {
           const ctor = window.DevExpress && window.DevExpress.ui && window.DevExpress.ui.dxDateBox;
@@ -76,7 +74,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!instance) return {
           dateSet:false,message:'Başlangıç tarih kutusu bulundu ancak DevExtreme instance alınamadı.',
           visible:input.value,hostTag:host?.tagName,hostClass:String(host?.className||''),
-          hostHtml:host?.outerHTML?.slice(0,2200),hidden:hidden?.value||'',
+          hostHtml:host?.outerHTML?.slice(0,2200),calendarHidden:calendarHidden?.value||'',
           access,dateInputCount:inputs.length,frameUrl:location.href
         };
         const parts = wanted.split('-').map(Number);
@@ -85,15 +83,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try { instance.option('value',date); }
         catch(e){return {dateSet:false,message:'instance.option(value) hata: '+String(e),access};}
         await new Promise(resolve=>setTimeout(resolve,500));
-        const actual=input.value, hiddenValue=hidden?.value||'';
+        const actual=input.value, calendarHiddenValue=calendarHidden?.value||'';
         const value=instance.option('value');
         const iso=value instanceof Date&&!Number.isNaN(value.getTime())
           ? value.getFullYear()+'-'+pad(value.getMonth()+1)+'-'+pad(value.getDate()) : '';
         const visibleOk=actual===pad(parts[2])+'.'+pad(parts[1])+'.'+parts[0];
-        const hiddenOk=!hiddenValue || hiddenValue===wanted;
+        const calendarHiddenOk=!calendarHiddenValue || calendarHiddenValue===wanted;
         return {
-          dateSet:iso===wanted && visibleOk && hiddenOk,
-          target:wanted,visible:actual,hidden:hiddenValue,instanceValue:iso,
+          dateSet:iso===wanted && visibleOk && calendarHiddenOk,
+          target:wanted,visible:actual,calendarHidden:calendarHiddenValue,instanceValue:iso,
           access,hostTag:host?.tagName,hostClass:String(host?.className||''),
           dateInputCount:inputs.length,frameUrl:location.href
         };
