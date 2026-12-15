@@ -1652,7 +1652,7 @@
     // girilen kişi/kurum + kayıt tarihi + evrak numarasıyla oluşturulan metinle değiştir.
     const kayitTarihiHam = String(window.__ebysxLastIlgiKayitTarihi || '').trim();
     // Kayıt tarihi saat içeriyor olsa bile yalnızca gg.aa.yyyy bölümünü kullan.
-    const kayitTarihiMetin = kayitTarihiHam.match(/\\b(\\d{2}\\.\\d{2}\\.\\d{4})\\b/)?.[1] || '';
+    const kayitTarihiMetin = kayitTarihiHam.match(/\b(\d{2}\.\d{2}\.\d{4})\b/)?.[1] || '';
     const kisiHarfleri = Array.from(wantedPerson).filter(ch => /[a-zçğıöşü]/i.test(ch));
     const kisiSonHarf = kisiHarfleri[kisiHarfleri.length - 1] || '';
     const sonUnlu = (Array.from(wantedPerson).reverse().find(ch => /[aeıioöuü]/i.test(ch)) || 'i').toLocaleLowerCase('tr');
@@ -1661,8 +1661,12 @@
     const iyelikEki = (/[aeıioöuü]/i.test(kisiSonHarf) ? 'n' : '') + (ekTablosu[sonUnlu] || 'in');
     const ilgiMetni = wantedPerson + "'" + iyelikEki + ' ' + kayitTarihiMetin +
       ' tarih ve ' + wantedNo + ' kayıt sayılı dilekçesi.';
-    const aciklamaInput = [...document.querySelectorAll('input[maxlength="255"]')]
-      .find(input => !root.contains(input) && isVisible(input));
+    const aciklamaAdaylari = [...document.querySelectorAll('input[maxlength="255"]')]
+      .filter(input => !root.contains(input));
+    const aciklamaInput = aciklamaAdaylari.find(isVisible) || aciklamaAdaylari[0] || null;
+    dbg('İlgi açıklama alanı taraması: tarih ham=' + kayitTarihiHam +
+      ' | tarih=' + kayitTarihiMetin + ' | maxlength=255 alan sayısı=' + aciklamaAdaylari.length +
+      ' | görünür=' + !!(aciklamaInput && isVisible(aciklamaInput)));
     if (aciklamaInput && wantedPerson && kayitTarihiMetin && wantedNo) {
       aciklamaInput.focus();
       setNative(aciklamaInput, ilgiMetni);
