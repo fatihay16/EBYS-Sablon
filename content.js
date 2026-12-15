@@ -1461,13 +1461,16 @@
       }
     };
     if (!isChecked()) {
-      // Hücre HTML'si boş olsa da DevExtreme seçim sütunu bu hücredir.
-      selectCell.scrollIntoView({block:'center',inline:'center'});
-      clk(selectCell);
-      await sleep(250);
-      sendSpace(document.activeElement);
-      sendSpace(selectCell);
-      await sleep(450);
+      // DevExtreme'in gerçek seçim işareti: span.dx-checkbox-icon.
+      // Önce mutlaka hedef satırın seçim hücresi içindeki ikona tıkla.
+      const checkboxIcon = selectCell.querySelector('span.dx-checkbox-icon, .dx-checkbox-icon');
+      if (checkboxIcon) {
+        checkboxIcon.scrollIntoView({block:'center',inline:'center'});
+        clk(checkboxIcon);
+        await sleep(500);
+      } else {
+        dbg('Hedef satırın seçim hücresinde .dx-checkbox-icon bulunamadı; hücre HTML=' + selectCell.outerHTML);
+      }
     }
     if (!isChecked()) {
       // Bazı DevExtreme yapılandırmalarında seçim, odaklanmış veri hücresinde Space ile tetiklenir.
@@ -1479,10 +1482,10 @@
       await sleep(500);
     }
     if (!isChecked()) {
-      dbg('Evrak No ' + wantedNo + ' bulundu; seçim sütunu boş HTML döndürüyor ve DevExtreme Space seçimi de doğrulanamadı. ' +
-        'Satır durumu: aria-selected=' + liveRow.getAttribute('aria-selected') +
+      dbg('Evrak No ' + wantedNo + ' bulundu ancak seçim ikonu tıklaması sonrası satır seçilmedi. ' +
+        'aria-selected=' + liveRow.getAttribute('aria-selected') +
         ', class=' + liveRow.className +
-        ', aktif öğe=' + (document.activeElement?.outerHTML || 'yok') +
+        ', seçim ikonu=' + (selectCell.querySelector('.dx-checkbox-icon')?.outerHTML || 'YOK') +
         ', seçim hücresi=' + selectCell.outerHTML);
       return;
     }
