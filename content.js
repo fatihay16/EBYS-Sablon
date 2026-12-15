@@ -1431,43 +1431,62 @@
     }
     matchRow.scrollIntoView({block:'center'});
     await sleep(250);
-    // Evrak No sütunu aria-colindex=3; seçim sütunu aynı satırdaki dx-command-select hücresidir.
-    // Bazı EBYS grid satırlarında checkbox görseli CSS ile çizildiği için hücre içi HTML boş (&nbsp;) gelir.
-    // Bu nedenle checkbox alt öğesine bağımlı kalmadan doğrudan seçim hücresine tıkla.
+    // EBYS grid'inde dx-command-select hücresi boş (&nbsp;); seçim DevExtreme klavye
+    // navigasyonu üzerinden yapılmalı. Önce satırı odakla, ardından Space ile seçimi değiştir.
     const noCell = [...matchRow.querySelectorAll('td[aria-colindex="3"]')].find(td =>
       String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
     );
     if (!noCell) {
-      dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak aria-colindex=3 hücresi doğrulanamadı. Satır=' + matchRow.outerHTML.slice(0,1800));
+      dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak aria-colindex=3 hücresi doğrulanamadı.');
       return;
     }
     const selectCell = matchRow.querySelector('td.dx-command-select[aria-colindex="1"]') ||
       matchRow.querySelector('td.dx-command-select');
     if (!selectCell) {
-      dbg('Evrak No ' + wantedNo + ' satırında td.dx-command-select bulunamadı. Satır=' + matchRow.outerHTML.slice(0,1800));
+      dbg('Evrak No ' + wantedNo + ' satırında td.dx-command-select bulunamadı.');
       return;
     }
-    const checkbox = selectCell.querySelector('.dx-checkbox');
-    const checkboxIcon = selectCell.querySelector('.dx-checkbox-icon');
-    const isChecked = () => {
-      const liveRow = noCell.closest('tr') || matchRow;
-      return (checkbox && (checkbox.classList.contains('dx-checkbox-checked') ||
-        checkbox.getAttribute('aria-checked') === 'true' ||
-        checkbox.querySelector('.dx-checkbox-checked') !== null)) ||
-        selectCell.getAttribute('aria-selected') === 'true' ||
-        liveRow.getAttribute('aria-selected') === 'true' ||
-        liveRow.classList.contains('dx-selection');
+    const liveRow = noCell.closest('tr') || matchRow;
+    const grid = liveRow.closest('.dx-datagrid');
+    const isChecked = () => liveRow.getAttribute('aria-selected') === 'true' ||
+      liveRow.classList.contains('dx-selection') ||
+      !!selectCell.querySelector('.dx-checkbox-checked');
+    const sendSpace = el => {
+      if (!el) return;
+      for (const type of ['keydown','keyup']) {
+        el.dispatchEvent(new KeyboardEvent(type, {
+          key:' ', code:'Space', keyCode:32, which:32,
+          bubbles:true, cancelable:true, composed:true
+        }));
+      }
     };
     if (!isChecked()) {
+      // Hücre HTML'si boş olsa da DevExtreme seçim sütunu bu hücredir.
       selectCell.scrollIntoView({block:'center',inline:'center'});
-      clk(checkboxIcon || checkbox || selectCell);
-      await sleep(700);
+      clk(selectCell);
+      await sleep(250);
+      sendSpace(document.activeElement);
+      sendSpace(selectCell);
+      await sleep(450);
     }
     if (!isChecked()) {
-      dbg('Evrak No ' + wantedNo + ' bulundu; seçim hücresine tıklandı ancak seçili durum doğrulanamadı. Seçim hücresi=' + selectCell.outerHTML.slice(0,1000) + ' | Satır=' + matchRow.outerHTML.slice(0,1800));
+      // Bazı DevExtreme yapılandırmalarında seçim, odaklanmış veri hücresinde Space ile tetiklenir.
+      noCell.scrollIntoView({block:'center',inline:'center'});
+      clk(noCell);
+      await sleep(200);
+      sendSpace(document.activeElement);
+      sendSpace(noCell);
+      await sleep(500);
+    }
+    if (!isChecked()) {
+      dbg('Evrak No ' + wantedNo + ' bulundu; seçim sütunu boş HTML döndürüyor ve DevExtreme Space seçimi de doğrulanamadı. ' +
+        'Satır durumu: aria-selected=' + liveRow.getAttribute('aria-selected') +
+        ', class=' + liveRow.className +
+        ', aktif öğe=' + (document.activeElement?.outerHTML || 'yok') +
+        ', seçim hücresi=' + selectCell.outerHTML);
       return;
     }
-    dbg('Evrak No ' + wantedNo + ' satırının td.dx-command-select hücresi işaretlendi. Satır=' + norm(matchRow.innerText || matchRow.textContent));
+    dbg('Evrak No ' + wantedNo + ' satırı DevExtreme seçim durumu üzerinden işaretlendi.');
 
     const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
     const transferRe = /seçilenleri\\s*["“]?ilgi["”]?\\s*olarak\\s*aktar/i;
