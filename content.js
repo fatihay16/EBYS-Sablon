@@ -1650,14 +1650,16 @@
 
     // EBYS'nin otomatik oluşturduğu "tarih tarihli dilekçe" metnini,
     // girilen kişi/kurum + kayıt tarihi + evrak numarasıyla oluşturulan metinle değiştir.
-    const kayitTarihiMetin = String(window.__ebysxLastIlgiKayitTarihi || '').trim();
-    const kisiSonHarf = Array.from(wantedPerson).filter(ch => /[\\p{L}]/u.test(ch)).pop() || '';
-    const sonUnlu = (kisiSonHarf && /[aeıioöuü]/i.test(kisiSonHarf))
-      ? kisiSonHarf.toLocaleLowerCase('tr')
-      : (Array.from(wantedPerson).reverse().find(ch => /[aeıioöuü]/i.test(ch)) || '').toLocaleLowerCase('tr');
+    const kayitTarihiHam = String(window.__ebysxLastIlgiKayitTarihi || '').trim();
+    // Kayıt tarihi saat içeriyor olsa bile yalnızca gg.aa.yyyy bölümünü kullan.
+    const kayitTarihiMetin = kayitTarihiHam.match(/\\b(\\d{2}\\.\\d{2}\\.\\d{4})\\b/)?.[1] || '';
+    const kisiHarfleri = Array.from(wantedPerson).filter(ch => /[a-zçğıöşü]/i.test(ch));
+    const kisiSonHarf = kisiHarfleri[kisiHarfleri.length - 1] || '';
+    const sonUnlu = (Array.from(wantedPerson).reverse().find(ch => /[aeıioöuü]/i.test(ch)) || 'i').toLocaleLowerCase('tr');
     const ekTablosu = { a:'ın', ı:'ın', e:'in', i:'in', o:'un', u:'un', ö:'ün', ü:'ün' };
+    // Özel adlara gelen ek kesmeyle ayrılır: Harita'nın, Kurumun değil Kurum'un.
     const iyelikEki = (/[aeıioöuü]/i.test(kisiSonHarf) ? 'n' : '') + (ekTablosu[sonUnlu] || 'in');
-    const ilgiMetni = wantedPerson + iyelikEki + ' ' + kayitTarihiMetin.split(/\\s+/)[0] +
+    const ilgiMetni = wantedPerson + "'" + iyelikEki + ' ' + kayitTarihiMetin +
       ' tarih ve ' + wantedNo + ' kayıt sayılı dilekçesi.';
     const aciklamaInput = [...document.querySelectorAll('input[maxlength="255"]')]
       .find(input => !root.contains(input) && isVisible(input));
