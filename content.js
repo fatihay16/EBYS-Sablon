@@ -1427,11 +1427,50 @@
       return;
     }
     matchRow.scrollIntoView({block:'center'});
-    clk(matchRow);
-    await sleep(500);
-    dbg('EŞLEŞEN EVRAK SEÇİLDİ: ' + norm(matchRow.innerText || matchRow.textContent) +
-      '\nKişi/Kurum notu: ' + (wantedPerson || '(girilmedi)') +
-      '\nŞimdilik yalnızca sonuç satırı seçildi; "İlgi olarak aktar" düğmesine basılmadı.');
+    // Satırın solundaki seçim kutusunu işaretle.
+    const checkbox = matchRow.querySelector('.dx-checkbox');
+    const checkboxIcon = checkbox?.querySelector('.dx-checkbox-icon');
+    if (!checkbox || !checkboxIcon) {
+      dbg('Eşleşen satır bulundu ancak sol seçim kutusu bulunamadı. Güvenlik için aktarım yapılmadı. Satır HTML=' + matchRow.outerHTML.slice(0,1000));
+      return;
+    }
+    const isChecked = () => checkbox.getAttribute('aria-checked') === 'true' ||
+      checkbox.classList.contains('dx-checkbox-checked') ||
+      !!checkbox.querySelector('.dx-checkbox-checked');
+    if (!isChecked()) clk(checkboxIcon);
+    await sleep(400);
+    if (!isChecked()) {
+      dbg('Seçim kutusu tıklandı ancak işaretlendiği doğrulanamadı. Aktarım yapılmadı.');
+      return;
+    }
+    dbg('Evrak No ' + wantedNo + ' seçim kutusu işaretlendi.');
+
+    // Seçilen kaydı İlgi olarak aktar.
+    const transferRe = /seçilenleri\s*["“]?ilgi["”]?\s*olarak\s*aktar/i;
+    const transferButton = [...comp.querySelectorAll('button')].find(b =>
+      isVisible(b) && transferRe.test(norm(b.innerText || b.textContent)) &&
+      !b.disabled && b.getAttribute('aria-disabled') !== 'true'
+    );
+    if (!transferButton) {
+      dbg('Seçim yapıldı fakat etkin "Seçilenleri Ilgi olarak aktar" düğmesi bulunamadı. Sonuç aktarılmadı.');
+      return;
+    }
+    clk(transferButton);
+    await sleep(900);
+
+    // Aktarım onay ekranındaki son "Aktar" düğmesini bul ve tıkla.
+    const finalTransfer = [...document.querySelectorAll('button')].find(b =>
+      !root.contains(b) && isVisible(b) &&
+      norm(b.innerText || b.textContent) === 'aktar' &&
+      !b.disabled && b.getAttribute('aria-disabled') !== 'true'
+    );
+    if (!finalTransfer) {
+      dbg('"Seçilenleri Ilgi olarak aktar" tıklandı; ancak sonraki ekrandaki tekil "Aktar" düğmesi bulunamadı. Lütfen ekrandaki durumu kontrol edin; tekrar arama başlatmayın.');
+      return;
+    }
+    clk(finalTransfer);
+    await sleep(1000);
+    dbg('Evrak No ' + wantedNo + ' seçim kutusuyla seçildi; "Seçilenleri Ilgi olarak aktar" ve ardından son ekrandaki "Aktar" düğmesine basıldı. Kişi/Kurum: ' + (wantedPerson || '(girilmedi)') + '.');
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
