@@ -1266,11 +1266,11 @@
   $('x-rlist').onclick = () => listInto('rota', $('x-rq').value.trim(), $('x-rl'));
   async function testSistemIciIlgi() {
     $('x-dbg').value = '';
-    const norm = v => String(v || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
+    const norm = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
     const isVisible = el => { try { return visible(el); } catch (_) { return false; } };
     const basliklar = [...document.querySelectorAll('body *')].filter(el =>
       !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
-      /^ilgiler(?:\\s*\\(\\d+\\))?$/.test(norm(el.textContent))
+      /^ilgiler(?:\s*\(\d+\))?$/.test(norm(el.textContent))
     );
     let hedef = null, ikon = null;
     for (const baslik of basliklar) {
@@ -1296,7 +1296,7 @@
       dbg('SİSTEM İÇİ İLGİ TESTİ: "İlgiler" başlığı ve yanındaki üç nokta birlikte bulunamadı. Görünen overflow çevreleri=' + aday.join(' || '));
       return;
     }
-    dbg('İLGİ BAŞLIĞI BULUNDU: ' + (basliklar[0]?.textContent || '').trim() + '\\nÜÇ NOKTA: ' + hedef.outerHTML.slice(0,350));
+    dbg('İLGİ BAŞLIĞI BULUNDU: ' + (basliklar[0]?.textContent || '').trim() + '\nÜÇ NOKTA: ' + hedef.outerHTML.slice(0,350));
     clk(hedef);
     await sleep(600);
     const exactItem = label => [...document.querySelectorAll('body *')].filter(el =>
@@ -1324,12 +1324,12 @@
     await sleep(900);
     const dialogs = [...document.querySelectorAll('[role="dialog"],[aria-modal="true"],.dx-overlay-content,.modal,.modal-dialog')]
       .filter(el => !root.contains(el) && isVisible(el))
-      .map(el => (el.innerText || el.textContent || '').replace(/\\s+/g,' ').trim())
+      .map(el => (el.innerText || el.textContent || '').replace(/\s+/g,' ').trim())
       .filter(Boolean).sort((a,b)=>a.length-b.length).slice(0,5);
     const inputs = [...document.querySelectorAll('input,textarea')].filter(el => !root.contains(el) && isVisible(el))
       .map(el => ({placeholder:el.placeholder||'',aria:el.getAttribute('aria-label')||'',value:(el.value||'').slice(0,80)})).slice(0,12);
     dbg('SİSTEM İÇİ İLGİ TIKLANDI. Açılan pencere metinleri=' + (dialogs.join(' || ') || 'görünür dialog metni yok') +
-      '\\nGörünen giriş alanları=' + JSON.stringify(inputs));
+      '\nGörünen giriş alanları=' + JSON.stringify(inputs));
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
