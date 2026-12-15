@@ -38,7 +38,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const inputs = [...component.querySelectorAll('input.dx-texteditor-input')]
           .filter(input => visible(input) && (
             input.closest('.dx-datebox') || input.closest('dx-date-box') ||
-            input.closest('.dx-date-box') || input.closest('.dx-widget')
+            input.closest('.dx-date-box')
           ));
         const input = inputs[0];
         if (!input) return {
@@ -48,7 +48,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           frameUrl:location.href
         };
         const host = input.closest('.dx-datebox') || input.closest('dx-date-box') ||
-          input.closest('.dx-date-box') || input.closest('.dx-widget');
+          input.closest('.dx-date-box');
         const hidden = (() => {
           let p=input;
           for(let n=0;p&&n<10;n++,p=p.parentElement){
