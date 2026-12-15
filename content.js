@@ -1421,7 +1421,7 @@
       const gridRows = [...liveComp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible);
       lastRows = gridRows.slice(0, 12).map(row => norm(row.innerText || row.textContent));
       matchRow = gridRows.find(row => [...row.querySelectorAll('td')].some(cell =>
-        String(cell.textContent || '').replace(/\\s/g, '') === wantedNo
+        String(cell.textContent || '').replace(/\s/g, '') === wantedNo
       )) || null;
     }
     if (!matchRow) {
@@ -1434,7 +1434,7 @@
     // EBYS grid'inde dx-command-select hücresi boş (&nbsp;); seçim DevExtreme klavye
     // navigasyonu üzerinden yapılmalı. Önce satırı odakla, ardından Space ile seçimi değiştir.
     const noCell = [...matchRow.querySelectorAll('td[aria-colindex="3"]')].find(td =>
-      String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+      String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
     );
     if (!noCell) {
       dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak aria-colindex=3 hücresi doğrulanamadı.');
@@ -1473,7 +1473,7 @@
           const visibleRows = gridInstance.getVisibleRows ? gridInstance.getVisibleRows() : [];
           const dataRow = visibleRows.find(item => item.rowType === 'data' && item.data &&
             Object.values(item.data).some(value =>
-              String(value ?? '').trim().replace(/\\s/g, '') === wantedNo
+              String(value ?? '').trim().replace(/\s/g, '') === wantedNo
             ));
           if (dataRow && dataRow.key !== undefined) {
             await gridInstance.selectRows([dataRow.key], true);
@@ -1494,7 +1494,7 @@
     // DevExtreme'in seçim sütunu HTML'de boş (&nbsp;) olsa da tıklama olayı grid tarafından yakalanabilir.
     let currentRow = [...(grid || liveRow.parentElement).querySelectorAll('tr.dx-data-row')].find(row =>
       [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
-        String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+        String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
       )
     ) || liveRow;
     let currentSelectCell = currentRow.querySelector('td.dx-command-select[aria-colindex="1"]') ||
@@ -1513,7 +1513,7 @@
 
     currentRow = [...(grid || liveRow.parentElement).querySelectorAll('tr.dx-data-row')].find(row =>
       [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
-        String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+        String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
       )
     ) || currentRow;
     const currentCell = currentRow.querySelector('td.dx-command-select') || currentSelectCell;
