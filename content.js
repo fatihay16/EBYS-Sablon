@@ -517,7 +517,11 @@
     <div id="x-ilgi-fields" style="display:none;border:1px solid #d1c4e9;background:#faf7ff;border-radius:6px;padding:7px;margin:7px 0">
       <b style="display:block;color:#6a1b9a;margin-bottom:5px">Sistem İçi İlgi</b>
       <div class="row">
-        <div><label>İlgi Kişi/Kurum</label><input type="text" id="x-ilgi-kisi" placeholder="Örn. Deneyim Harita"></div>
+        <div><label>İlgi Kişi/Kurum/Yer</label><input type="text" id="x-ilgi-kisi" placeholder="Listeden seçin veya yeni isim yazın" autocomplete="off">
+          <div style="display:flex;gap:5px;margin-top:5px"><button type="button" class="act" id="x-ilgi-kisi-ekle" style="margin:0;flex:1">Listeye Ekle</button><button type="button" class="act b" id="x-ilgi-kisi-temizle" style="margin:0">Temizle</button></div>
+          <div style="font-size:11px;color:#666;margin-top:5px">Kayıtlı kişi / kurum / yerler (seçmek için tıklayın)</div>
+          <div id="x-ilgi-kisi-liste" style="max-height:115px;overflow:auto;border:1px solid #d1c4e9;border-radius:4px;background:#fff;margin-top:3px"></div>
+        </div>
         <div><label>Evrak No</label><input type="text" id="x-ilgi-evrakno" inputmode="numeric" placeholder="Örn. 29788"></div>
       </div>
     </div>
@@ -1682,6 +1686,70 @@
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
+
+  // İlgi kişi/kurum/yer listesi: tarayıcıda kalıcı saklanır, şablon değişse de korunur.
+  const ILGI_LIST_KEY = 'ilgiKisiKurumYerListesi';
+  const ilgiListeOku = () => {
+    try {
+      const v = JSON.parse(get(ILGI_LIST_KEY, '[]'));
+      return Array.isArray(v) ? [...new Set(v.map(x => String(x || '').trim()).filter(Boolean))] : [];
+    } catch (_) { return []; }
+  };
+  const ilgiListeYaz = liste => set(ILGI_LIST_KEY, JSON.stringify([...new Set(liste.map(x => String(x || '').trim()).filter(Boolean))]));
+  function ilgiListeCiz() {
+    const box = $('x-ilgi-kisi-liste');
+    const q = String($('x-ilgi-kisi').value || '').trim().toLocaleLowerCase('tr');
+    const liste = ilgiListeOku();
+    const gorunen = liste.filter(x => !q || x.toLocaleLowerCase('tr').includes(q));
+    box.innerHTML = '';
+    if (!liste.length) {
+      const bilgi = document.createElement('div');
+      bilgi.textContent = 'Henüz kayıt yok. Yukarıya isim yazıp “Listeye Ekle” düğmesine basın.';
+      bilgi.style.cssText = 'padding:7px;color:#777;font-size:11px';
+      box.appendChild(bilgi);
+      return;
+    }
+    if (!gorunen.length) {
+      const bilgi = document.createElement('div');
+      bilgi.textContent = 'Aramayla eşleşen kayıt yok.';
+      bilgi.style.cssText = 'padding:7px;color:#777;font-size:11px';
+      box.appendChild(bilgi);
+      return;
+    }
+    gorunen.forEach(ad => {
+      const satir = document.createElement('div');
+      satir.style.cssText = 'display:flex;align-items:center;gap:4px;padding:3px 5px;border-bottom:1px solid #eee';
+      const sec = document.createElement('button');
+      sec.type = 'button'; sec.textContent = ad;
+      sec.title = 'Bu kişi/kurum/yer bilgisini seç';
+      sec.style.cssText = 'flex:1;min-width:0;text-align:left;border:0;background:transparent;color:#333;padding:4px;cursor:pointer;overflow:hidden;text-overflow:ellipsis';
+      sec.onclick = () => { $('x-ilgi-kisi').value = ad; ilgiListeCiz(); };
+      const sil = document.createElement('button');
+      sil.type = 'button'; sil.textContent = 'Sil'; sil.title = 'Listeden kaldır';
+      sil.style.cssText = 'border:0;border-radius:3px;background:#fbe9e7;color:#b71c1c;padding:4px 7px;cursor:pointer';
+      sil.onclick = () => {
+        ilgiListeYaz(ilgiListeOku().filter(x => x !== ad));
+        if ($('x-ilgi-kisi').value === ad) $('x-ilgi-kisi').value = '';
+        ilgiListeCiz();
+      };
+      satir.append(sec, sil); box.appendChild(satir);
+    });
+  }
+  $('x-ilgi-kisi-ekle').onclick = () => {
+    const ad = String($('x-ilgi-kisi').value || '').trim();
+    if (!ad) { dbg('Listeye eklenecek kişi/kurum/yer adını yazın.'); $('x-ilgi-kisi').focus(); return; }
+    const liste = ilgiListeOku();
+    if (!liste.some(x => x.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) {
+      liste.push(ad);
+      liste.sort((a,b) => a.localeCompare(b, 'tr'));
+      ilgiListeYaz(liste);
+      dbg('İlgi listesine eklendi: ' + ad);
+    } else dbg('Bu kayıt listede zaten var: ' + ad);
+    ilgiListeCiz();
+  };
+  $('x-ilgi-kisi-temizle').onclick = () => { $('x-ilgi-kisi').value = ''; ilgiListeCiz(); };
+  $('x-ilgi-kisi').addEventListener('input', ilgiListeCiz);
+  ilgiListeCiz();
   async function pickRota(q) {
     const t = await openField('rota'); if (!t) { dbg('Rota alanı bulunamadı'); return false; }
     await sleep(900);
