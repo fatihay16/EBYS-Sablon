@@ -1,5 +1,5 @@
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!message || !['EBYSX_INSPECT_EDITOR', 'EBYSX_INSERT_RICHEDIT'].includes(message.type)) return;
+  if (!message || !['EBYSX_INSPECT_EDITOR', 'EBYSX_INSERT_RICHEDIT', 'EBYSX_SET_SEARCH_START_DATE'].includes(message.type)) return;
   if (!sender.tab || sender.tab.id == null) {
     sendResponse({ ok: false, error: 'Sekme bilgisi alınamadı' });
     return;
