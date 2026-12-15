@@ -421,6 +421,7 @@
   // ŞABLONLAR: yeni senaryo eklemek için buraya bir kayıt + buildHtml içinde bir dal ekleyin.
   const SABLONLAR = [
     { id: 'ifraz', ad: 'KYA içi ifraz', ac: 'Tek parselin ifrazı (a, b, c, d ...)', n: 4 },
+    { id: 'ifraztest', ad: 'İfraz Test', ac: 'İfraz şablonunun kopyası; Sistem İçi İlgi denemeleri için.', n: 4 },
     { id: 'tevhitifraz', ad: 'KYA içi tevhit + ifraz', ac: 'Parseller önce tevhit edilir ("a" parsel), sonra "a" parsel ifraz edilir (b, c, d ...)', n: 3 },
     { id: 'kyasinir', ad: 'KYA sınırından ifraz', ac: 'Parsel KYA sınırından "a" ve "b" olarak ifraz edilir; "b" parsel (cins değişikliğiyle) c, d, e ... diye ifraz edilir', n: 5, cins: 'Arsa', cinsVar: true },
   ];
@@ -512,7 +513,7 @@
       <div><label><span id="x-nlbl">İfraz sayısı</span>: <b id="x-nv" style="color:#1565c0;font-size:14px">4</b></label><input type="range" id="x-n" min="1" max="29" step="1" value="4" style="padding:0;height:22px"></div>
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
-    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
+    <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button><button class="act b" id="x-ilgi-test" style="display:none;background:#6a1b9a">Sistem İçi İlgi Testi</button>
     <h4 class="ebysx-sel" style="user-select:text;-webkit-user-select:text">Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace;user-select:text;-webkit-user-select:text;cursor:text;pointer-events:auto" readonly></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button><div style="margin-top:4px"><input type="text" id="x-net-q" placeholder="Evrak no (örn. 29542)" style="width:55%;box-sizing:border-box;padding:3px;border:1px solid #999;border-radius:4px"> <button class="act b" id="x-net" style="margin:2px 0">Ağda ara</button> <button class="act b" id="x-ilgi" style="margin:2px 0">İlgiyi düzelt</button></div>
     <h4>Standart Dosya Planı</h4>
     <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
@@ -1263,7 +1264,75 @@
   $('x-onaybtn').onclick = () => { $('x-dbg').value = ''; fillOnay(); };
   $('x-dlist').onclick = () => listInto('dosya', $('x-dq').value.trim(), $('x-dl'));
   $('x-rlist').onclick = () => listInto('rota', $('x-rq').value.trim(), $('x-rl'));
+  async function testSistemIciIlgi() {
+    $('x-dbg').value = '';
+    const norm = v => String(v || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
+    const isVisible = el => { try { return visible(el); } catch (_) { return false; } };
+    const basliklar = [...document.querySelectorAll('body *')].filter(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
+      /^ilgiler(?:\\s*\\(\\d+\\))?$/.test(norm(el.textContent))
+    );
+    let hedef = null, ikon = null;
+    for (const baslik of basliklar) {
+      let p = baslik;
+      for (let i = 0; i < 8 && p && !ikon; i++, p = p.parentElement) {
+        const found = p.querySelector('.dx-icon-overflow');
+        if (found && isVisible(found)) {
+          ikon = found;
+          hedef = found.closest('button,[role="button"],a') || found.parentElement;
+        }
+      }
+      if (hedef) break;
+    }
+    if (!hedef) {
+      const aday = [...document.querySelectorAll('.dx-icon-overflow')].filter(isVisible).slice(0, 15)
+        .map(i => {
+          let p=i; for(let k=0;k<4&&p;k++,p=p.parentElement) {
+            const t=norm(p.innerText||p.textContent);
+            if(t) return t.slice(0,100);
+          }
+          return '(metin yok)';
+        });
+      dbg('SİSTEM İÇİ İLGİ TESTİ: "İlgiler" başlığı ve yanındaki üç nokta birlikte bulunamadı. Görünen overflow çevreleri=' + aday.join(' || '));
+      return;
+    }
+    dbg('İLGİ BAŞLIĞI BULUNDU: ' + (basliklar[0]?.textContent || '').trim() + '\\nÜÇ NOKTA: ' + hedef.outerHTML.slice(0,350));
+    clk(hedef);
+    await sleep(600);
+    const exactItem = label => [...document.querySelectorAll('body *')].filter(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 3 && norm(el.textContent) === norm(label)
+    ).sort((a,b)=>a.textContent.length-b.textContent.length)[0] || null;
+    let sistem = exactItem('Sistem İçi İlgi');
+    if (!sistem) {
+      const ilgi = exactItem('İlgi');
+      if (ilgi) {
+        dbg('Menüde doğrudan "Sistem İçi İlgi" yok; "İlgi" alt menüsü deneniyor.');
+        clk(ilgi);
+        await sleep(500);
+        sistem = exactItem('Sistem İçi İlgi');
+      }
+    }
+    if (!sistem) {
+      const menuText = [...document.querySelectorAll('[role="menu"],[role="menuitem"],.dx-menu,.dx-context-menu,.dx-overlay-content,.dropdown-menu')]
+        .filter(isVisible).map(el => norm(el.innerText || el.textContent).slice(0,350)).filter(Boolean).slice(0,8);
+      dbg('ÜÇ NOKTA MENÜSÜ AÇILDI; "Sistem İçi İlgi" seçeneği bulunamadı. Menü içerikleri=' + menuText.join(' || '));
+      return;
+    }
+    const item = sistem.closest('[role="menuitem"],.dx-menu-item,.dx-list-item,.dropdown-item') || sistem;
+    dbg('"Sistem İçi İlgi" menü seçeneği bulundu; tıklanıyor.');
+    clk(item);
+    await sleep(900);
+    const dialogs = [...document.querySelectorAll('[role="dialog"],[aria-modal="true"],.dx-overlay-content,.modal,.modal-dialog')]
+      .filter(el => !root.contains(el) && isVisible(el))
+      .map(el => (el.innerText || el.textContent || '').replace(/\\s+/g,' ').trim())
+      .filter(Boolean).sort((a,b)=>a.length-b.length).slice(0,5);
+    const inputs = [...document.querySelectorAll('input,textarea')].filter(el => !root.contains(el) && isVisible(el))
+      .map(el => ({placeholder:el.placeholder||'',aria:el.getAttribute('aria-label')||'',value:(el.value||'').slice(0,80)})).slice(0,12);
+    dbg('SİSTEM İÇİ İLGİ TIKLANDI. Açılan pencere metinleri=' + (dialogs.join(' || ') || 'görünür dialog metni yok') +
+      '\\nGörünen giriş alanları=' + JSON.stringify(inputs));
+  }
   $('x-ekbtn').onclick = addEk;
+  $('x-ilgi-test').onclick = testSistemIciIlgi;
   async function pickRota(q) {
     const t = await openField('rota'); if (!t) { dbg('Rota alanı bulunamadı'); return false; }
     await sleep(900);
@@ -1490,6 +1559,7 @@
     CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
     $('x-tname').textContent = t.ad;
     root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id !== 'tevhitifraz' ? '' : 'none'; });
+    $('x-ilgi-test').style.display = id === 'ifraztest' ? '' : 'none';
     root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
     if (id === 'kyasinir') { KSEN = get('kya_sen', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['a']); }
     $('x-cinsvar').checked = !!t.cinsVar;
