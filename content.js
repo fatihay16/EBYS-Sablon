@@ -421,14 +421,16 @@
   // ŞABLONLAR: yeni senaryo eklemek için buraya bir kayıt + buildHtml içinde bir dal ekleyin.
   const SABLONLAR = [
     { id: 'ifraz', ad: 'KYA içi ifraz', ac: 'Tek parselin ifrazı (a, b, c, d ...)', n: 4 },
+    { id: 'ifraztest', ad: 'İfraz Test', ac: 'İfraz şablonunun kopyası; Sistem İçi İlgi denemeleri için.', n: 4 },
     { id: 'tevhitifraz', ad: 'KYA içi tevhit + ifraz', ac: 'Parseller önce tevhit edilir ("a" parsel), sonra "a" parsel ifraz edilir (b, c, d ...)', n: 3 },
     { id: 'kyasinir', ad: 'KYA sınırından ifraz', ac: 'Parsel KYA sınırından "a" ve "b" olarak ifraz edilir; "b" parsel (cins değişikliğiyle) c, d, e ... diye ifraz edilir', n: 5, cins: 'Arsa', cinsVar: true },
+    { id: 'kyasinirtehvit', ad: 'KYA sınırından tevhit + ifraz', ac: 'Parseller önce tevhit edilerek "a" oluşturulur; ardından KYA sınırından "b" ve "c" olarak ifraz edilir, içeride kalan parsel cins değişikliğiyle d, e, f ... diye ifraz edilir.', n: 5, cins: 'Arsa', cinsVar: true },
   ];
   let CUR = null;                                  // seçili şablon id'si; null = liste görünür
   // tevhitte oluşan parsel "a", ifraz parçaları b'den başlar; KYA sınırında ilk ifraz "a" ve "b", ikinci ifraz c'den başlar
   let KSEN = 'iki';                                  // KYA sınırı şablonu senaryosu: 'iki' = 2 aşamalı, 'tek' = tek ifraz
   let OUT = new Set(['a']);                          // KYA sınırı dışında kalan parsel(ler)
-  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : CUR === 'kyasinir' ? (KSEN === 'tek' ? ALL : ALL.slice(2)) : ALL);
+  const LET = () => (CUR === 'tevhitifraz' ? ALL.slice(1) : CUR === 'kyasinirtehvit' ? (KSEN === 'tek' ? ALL.slice(1) : ALL.slice(3)) : CUR === 'kyasinir' ? (KSEN === 'tek' ? ALL : ALL.slice(2)) : ALL);
 
   const root = document.createElement('div');
   root.id = 'ebysx-root';
@@ -513,6 +515,20 @@
     </div>
     <div class="ebysx-chips" id="x-chips"></div>
     <button class="act" id="x-metin">Metin + Konu</button><button class="act b" id="x-onaybtn">Onay + Olur</button><button class="act b" id="x-evrakbtn">Evrak Ada/Parsel</button><button class="act b" id="x-prevbtn">Metni göster</button>
+    <div id="x-ilgi-fields" style="display:none;border:1px solid #d1c4e9;background:#faf7ff;border-radius:6px;padding:7px;margin:7px 0">
+      <b style="display:block;color:#6a1b9a;margin-bottom:5px">Sistem İçi İlgi</b>
+      <div class="row">
+        <div><label>İlgi Kişi/Kurum/Yer</label><input type="text" id="x-ilgi-kisi" placeholder="Elle yazın veya kayıtlılardan seçin" autocomplete="off">
+          <div style="display:flex;gap:5px;margin-top:5px"><button type="button" class="act b" id="x-ilgi-kisi-ac" style="margin:0;flex:1">Kayıtlıları Göster ▾</button><button type="button" class="act" id="x-ilgi-kisi-ekle" style="margin:0">+ Listeye Ekle</button><button type="button" class="act b" id="x-ilgi-kisi-temizle" style="margin:0">Temizle</button></div>
+          <div id="x-ilgi-kisi-pop" style="display:none;position:relative;margin-top:4px;border:1px solid #b39ddb;border-radius:5px;background:#fff;padding:6px;box-shadow:0 2px 7px #0002">
+            <input type="text" id="x-ilgi-kisi-ara" placeholder="Kayıtlılarda ara..." autocomplete="off" style="margin-bottom:5px">
+            <div id="x-ilgi-kisi-liste" style="max-height:145px;overflow:auto"></div>
+          </div>
+        </div>
+        <div><label>Evrak No</label><input type="text" id="x-ilgi-evrakno" inputmode="numeric" placeholder="Örn. 29788"></div>
+      </div>
+    </div>
+    <button class="act b" id="x-ilgi-test" style="display:none;background:#6a1b9a">Sistem İçi İlgi Testi</button>
     <h4 class="ebysx-sel" style="user-select:text;-webkit-user-select:text">Teşhis (sorun olursa kopyalayıp gönderin)</h4><textarea id="x-dbg" rows="5" style="width:100%;box-sizing:border-box;font:10px monospace;user-select:text;-webkit-user-select:text;cursor:text;pointer-events:auto" readonly></textarea><button class="act b" id="x-cp" style="margin:2px 0">Kopyala</button><button class="act b" id="x-clr" style="margin:2px 0">Temizle</button><div style="margin-top:4px"><input type="text" id="x-net-q" placeholder="Evrak no (örn. 29542)" style="width:55%;box-sizing:border-box;padding:3px;border:1px solid #999;border-radius:4px"> <button class="act b" id="x-net" style="margin:2px 0">Ağda ara</button> <button class="act b" id="x-ilgi" style="margin:2px 0">İlgiyi düzelt</button></div>
     <h4>Standart Dosya Planı</h4>
     <div class="row"><div><input type="text" id="x-dq" placeholder="kod, örn. 115.01.08"></div><button class="act" id="x-dsec" style="margin:0">Seç</button><button class="act b" id="x-dlist" style="margin:0">Listele</button></div>
@@ -602,17 +618,24 @@
   }
   // ---- KYA sınırından ifraz: senaryo + sınır dışı parsel seçimi ----
   const SENARYOLAR = [['iki', '2 aşamalı (önce a/b, sonra ifraz)'], ['tek', 'Tek ifraz']];
-  const outAdaylari = () => (KSEN === 'iki' ? ['a', 'b'] : LET().filter(h => sel.has(h)));
+  const outAdaylari = () => CUR === 'kyasinirtehvit' ? (KSEN === 'iki' ? ['b', 'c'] : LET().filter(h => sel.has(h))) : (KSEN === 'iki' ? ['a', 'b'] : LET().filter(h => sel.has(h)));
   function drawKya() {
-    const kya = CUR === 'kyasinir';
+    const kya = CUR === 'kyasinir' || CUR === 'kyasinirtehvit';
     root.querySelectorAll('.t-kya').forEach(e => { e.style.display = kya ? '' : 'none'; });
     $('x-cinsblk').style.display = ''; // Tek ifrazda da cins değişikliği isteğe bağlıdır.
-    $('x-nlbl').textContent = !kya ? 'İfraz sayısı' : (KSEN === 'iki' ? '2. ifraz parça sayısı (c\'den başlar)' : 'Toplam parsel sayısı (a\'dan başlar)');
+    $('x-nlbl').textContent = !kya ? 'İfraz sayısı' : (KSEN === 'iki' ? (CUR === 'kyasinirtehvit' ? 'Son ifraz parça sayısı (d’den başlar)' : '2. ifraz parça sayısı (c\'den başlar)') : (CUR === 'kyasinirtehvit' ? 'Toplam parsel sayısı (b’den başlar)' : 'Toplam parsel sayısı (a\'dan başlar)'));
     if (!kya) return;
     $('x-sen').innerHTML = '';
     SENARYOLAR.forEach(([id, ad]) => {
       const c = document.createElement('span'); c.className = 'ebysx-chip' + (KSEN === id ? ' on' : ''); c.textContent = ad;
-      c.onclick = () => { if (KSEN === id) return; KSEN = id; set('kya_sen', id); $('x-n').value = 5; resetFromN(); };
+      c.onclick = () => {
+        if (KSEN === id) return;
+        KSEN = id;
+        set('kya_sen_' + CUR, id);
+        OUT = new Set([CUR === 'kyasinirtehvit' ? (id === 'iki' ? 'b' : 'b') : (id === 'iki' ? 'a' : 'a')]);
+        $('x-n').value = 5;
+        resetFromN();
+      };
       $('x-sen').appendChild(c);
     });
     const aday = outAdaylari();
@@ -661,6 +684,34 @@
     const n = sel.size;
     // İşlem sonucu oluşan parseller (a, b, c ...) aynı adada oluşur: ada varsa her anışta "700 ada "b", "c" parseller" yazılır
     const adaOn = A ? `${A} ada ` : '';
+    if (CUR === 'kyasinirtehvit') {
+      const kaynakParseller = parselListesi();
+      const apK = adaOn + `${joinVe(kaynakParseller)} nolu parseller`;
+      const disList = [...OUT].sort((x, y) => ALL.indexOf(x) - ALL.indexOf(y));
+      const dis = disList[0] || (KSEN === 'iki' ? 'b' : 'b');
+      const ic = dis === 'b' ? 'c' : 'b';
+      const m27 = `İmar Kanunu madde 27: "Köy yerleşik alan sınırlarının parselleri bölmesi durumunda yerleşik alan sınırı 5403 sayılı Kanun hükümlerine tabi olmaksızın ifraz hattı olarak kabul edilir" hükmüne göre`;
+      const tevhit = `tevhit edilerek ${adaOn}"a" parsel oluşturulması`;
+      let k1, k2;
+      if (KSEN === 'tek') {
+        const disMetin = `${adaOn}${disList.length > 1 ? joinVe(disList.map(h => `"${h}"`)) + ' parseller' : `"${dis}" parsel`}`;
+        const parca = `${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
+        const cinsDegisikligi = cinsVar ? `, ${adaOn}"a" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından` : '';
+        const tekIslem = `${tevhit}${cinsDegisikligi}, tevhit sonucu oluşan ${adaOn}"a" parsel ${disMetin} kırsal yerleşim alanı dışında kalacak şekilde ifraz edilerek ${parca}`;
+        const tekInceleme = `${tevhit}${cinsDegisikligi}, tevhit sonucu oluşan ${adaOn}"a" parsel ${disMetin} kırsal yerleşim alanı dışında kalacak şekilde ifraz edilerek ${parca.replace(/ifraz edilmesi$/, 'ifraz edilmesinde')}`;
+        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümlerine göre ${tekIslem} talep edilmektedir.`;
+        k2 = `İlçenin ${M} Mahallesi ${apK} kırsal yerleşme alanında kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine ve ${m27} ${tekInceleme} sakınca bulunmamaktadır.`;
+      } else {
+        const sinirIfrazi = `tevhit sonucu oluşan ${adaOn}"a" parsel kırsal yerleşim alan sınırından ifraz edilerek ${adaOn}"b" ve ${adaOn}"c" parseller oluşturulması`;
+        const cinsDegisikligi = cinsVar
+          ? `, ifraz sonucu oluşan ${adaOn}"${ic}" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından`
+          : ',';
+        const sonIfraz = `${adaOn}"${ic}" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ifraz edilmesi`;
+        k1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apK}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümlerine göre ${tevhit}, ${sinirIfrazi}${cinsDegisikligi} ${sonIfraz} talep edilmektedir.`;
+        k2 = `İlçenin ${M} Mahallesi ${apK} kırsal yerleşme alanında kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine ve ${m27} ${tevhit}, tevhit sonucu oluşan ${adaOn}"a" parsel, kırsal yerleşim alan sınırından, ${adaOn}"${dis}" parsel kırsal yerleşim alanı dışında kalacak şekilde ifraz edilerek ${adaOn}"b" ve ${adaOn}"c" parseller oluşturulması${cinsDegisikligi} ${sonIfraz} sakınca bulunmamaktadır.`;
+      }
+      return [k1, k2, `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`].map(esc).join('<br>');
+    }
     if (CUR === 'kyasinir') {
       const apK = adaOn + `${P} nolu parsel`;
       const harf = h => `"${h}"`;
@@ -696,7 +747,7 @@
     if (CUR === 'tevhitifraz') {
       const liste = joinVe(parselListesi());
       const apT = (A ? `${A} ada ` : '') + `${liste} nolu parseller`;
-      const ifrazT = `${adaOn}"a" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ${n} parçaya değiştirilmesi`;
+      const ifrazT = `${adaOn}"a" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
       const isT = son => (cinsVar
         ? `tevhit edilerek ${adaOn}"a" parsel oluşturulması, ${adaOn}"a" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${ifrazT}`
         : `tevhit edilerek ${adaOn}"a" parsel oluşturulması, ${ifrazT}`) + son;
@@ -1263,7 +1314,529 @@
   $('x-onaybtn').onclick = () => { $('x-dbg').value = ''; fillOnay(); };
   $('x-dlist').onclick = () => listInto('dosya', $('x-dq').value.trim(), $('x-dl'));
   $('x-rlist').onclick = () => listInto('rota', $('x-rq').value.trim(), $('x-rl'));
+  async function testSistemIciIlgi(preserveLog = false) {
+    if (!preserveLog) $('x-dbg').value = '';
+    const requiredPerson = String($('x-ilgi-kisi').value || '').trim();
+    const requiredNo = String($('x-ilgi-evrakno').value || '').trim();
+    if (!requiredPerson || !requiredNo) {
+      dbg('İLGİ AKTARIMI ATLANDI: Hepsini doldur ile otomatik aktarım için İlgi Kişi/Kurum/Yer ve Evrak No alanlarının ikisi de doldurulmalı.');
+      return false;
+    }
+    const norm = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
+    const isVisible = el => { try { return visible(el); } catch (_) { return false; } };
+    const nativeClick = el => {
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      try { el.click(); return true; } catch (_) { return false; }
+    };
+    const exact = (scope, label) => [...scope.querySelectorAll('body *')].filter(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 4 && norm(el.textContent) === norm(label)
+    ).sort((x,y) => x.textContent.length-y.textContent.length)[0] || null;
+    // addEk() fonksiyonunda çalışan akordiyon açma yönteminin aynısı.
+    const h = findText(/^Ekler\s*ve\s*İlgiler$/i);
+    const eklerLeaf = findText(/^Ekler\s*\(\d+\)$/);
+    if (!eklerLeaf) {
+      if (h) {
+        dbg('"Ekler ve İlgiler" başlığı bulundu; addEk() ile aynı şekilde tıklanıyor...');
+        clk(h);
+        await sleep(1000);
+      } else {
+        dbg('"Ekler ve İlgiler" başlığı addEk() bulucusuyla bulunamadı. Sayfadaki yakın başlıklar=' +
+          JSON.stringify([...document.querySelectorAll('body *')]
+            .filter(n => !root.contains(n) && visible(n) && n.children.length === 0 && /ekler|ilgiler/i.test(n.textContent || ''))
+            .slice(0,15).map(n => ({text:(n.textContent||'').trim(),tag:n.tagName,cls:String(n.className||'')}))));
+        return;
+      }
+    } else {
+      dbg('"Ekler ve İlgiler" bölümü zaten açık (Ekler sayacı bulundu).');
+    }
+    const openedLeaf = findText(/^Ekler\s*\(\d+\)$/);
+    if (!openedLeaf) {
+      dbg('addEk() ile tıklama yapıldı fakat Ekler sayacı görünmedi. Üst başlık ve panel durumu=' +
+        (h ? h.outerHTML.slice(0,500) : 'başlık yok'));
+      return;
+    }
+    dbg('"Ekler ve İlgiler" bölümü açıldı; Ekler sayacı bulundu.');
+    const basliklar = [...document.querySelectorAll('body *')].filter(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
+      /^ilgiler(?:\s*\(\d+\))?$/.test(norm(el.textContent))
+    );
+    let overflow = null;
+    for (const baslik of basliklar) {
+      let p = baslik;
+      for (let i = 0; i < 8 && p && !overflow; i++, p = p.parentElement) {
+        const found = p.querySelector('.dx-icon-overflow');
+        if (found && isVisible(found)) overflow = found.closest('[role="button"],button,a') || found.parentElement;
+      }
+      if (overflow) break;
+    }
+    if (!overflow) { dbg('İLGİLER başlığının yanındaki üç nokta bulunamadı.'); return; }
+    dbg('İLGİLER ÜÇ NOKTA BULUNDU. Menü açılıyor...');
+    nativeClick(overflow);
+    await sleep(700);
+    const menus = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-context-menu,.dx-dropdownmenu-popup,.dx-menu,.dx-menu-items-container,[role="menu"]')]
+      .filter(el => !root.contains(el) && isVisible(el))
+      .map(el => norm(el.innerText || el.textContent).slice(0,260)).filter(Boolean).slice(0,8);
+    dbg('AÇILAN MENÜLER=' + JSON.stringify(menus));
+    let sistem = exact(document, 'Sistem İçi İlgi');
+    if (!sistem) {
+      const ilgi = exact(document, 'İlgi');
+      if (ilgi) {
+        const menuItem = ilgi.closest('.dx-menu-item,[role="menuitem"],.dx-item,li') || ilgi;
+        dbg('"İlgi" alt menüsü bulundu; üzerine gelme ve tıklama deneniyor. Öğe=' + menuItem.outerHTML.slice(0,500));
+        ['pointerover','mouseover','mouseenter','pointerenter'].forEach(type => {
+          try { menuItem.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,view:window})); } catch (_) {}
+        });
+        await sleep(700);
+        sistem = exact(document, 'Sistem İçi İlgi');
+        if (!sistem) {
+          nativeClick(menuItem);
+          await sleep(700);
+          sistem = exact(document, 'Sistem İçi İlgi');
+        }
+      }
+    }
+    if (!sistem) {
+      const afterMenus = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-context-menu,.dx-dropdownmenu-popup,.dx-menu,[role="menu"]')]
+        .filter(el => !root.contains(el) && isVisible(el))
+        .map(el => norm(el.innerText || el.textContent).slice(0,350)).filter(Boolean).slice(0,8);
+      dbg('"Sistem İçi İlgi" henüz görünür değil. Menü içerikleri=' + JSON.stringify(afterMenus));
+      return;
+    }
+    // Menü satırına değil, satırın içindeki gerçek DevExtreme düğmesine bas.
+    const action = sistem.matches('[role="button"],button') ? sistem :
+      (sistem.querySelector('[role="button"],button,.dx-button') ||
+       sistem.closest('[role="button"],button') || sistem);
+    dbg('"Sistem İçi İlgi" bulundu. Gerçek tıklama hedefi=' + action.outerHTML.slice(0,700));
+    action.scrollIntoView({ block: 'center', inline: 'center' });
+    clk(action);
+    await sleep(1600);
+    const comp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el));
+    const scope = comp || document;
+    const fields = [...scope.querySelectorAll('dx-number-box,dx-text-box,dx-date-box,dx-select-box')].filter(isVisible).map(w => {
+      const label = w.querySelector('.dx-texteditor-label span,[data-mark]')?.textContent?.trim() || '';
+      const input = w.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+      return {type:w.tagName.toLowerCase(),label,placeholder:input?.placeholder||'',value:input?.value||'',hiddenValue:w.querySelector('input[type="hidden"]')?.value||''};
+    });
+    const buttons = [...scope.querySelectorAll('button')].filter(isVisible).map(x => (x.innerText||x.textContent||'').replace(/\s+/g,' ').trim()).filter(Boolean);
+    const gridHeaders = [...scope.querySelectorAll('#gridContainer .dx-header-row .dx-datagrid-text-content')].map(x=>x.textContent.trim()).filter(Boolean);
+    dbg('TIKLAMA SONRASI: ' + (comp ? 'ebys-evrak-arama bileşeni açıldı.' : 'arama bileşeni açılmadı.') +
+      '\nAlanlar=' + JSON.stringify(fields) + '\nButonlar=' + JSON.stringify(buttons) +
+      '\nGrid sütunları=' + JSON.stringify(gridHeaders));
+    if (!comp) return;
+
+    // Evrak Tarihi Başlangıç: bugünden 3 takvim ayı öncesi.
+    // Hesaplanan tarih önceki yıla düşerse aynı yılın 1 Ocak günü kullanılır.
+    const startDateWidget = [...comp.querySelectorAll('dx-date-box')].find(w => {
+      const label = norm(w.querySelector('.dx-field-item-label-text,.dx-texteditor-label,label')?.textContent || '');
+      const input = w.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+      return /evrak tarihi başlangıç/.test(label + ' ' + norm(input?.getAttribute('aria-label') || ''));
+    });
+    if (!startDateWidget) {
+      dbg('Evrak Tarihi Başlangıç tarih alanı bulunamadı; arama yapılmadı.');
+      return;
+    }
+    const today = new Date();
+    const monthStart = new Date(today.getFullYear(), today.getMonth() - 3, 1);
+    const daysInTargetMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
+    const targetDate = new Date(monthStart.getFullYear(), monthStart.getMonth(),
+      Math.min(today.getDate(), daysInTargetMonth));
+    // Üç ay geri gitmek önceki yıla düşürüyorsa yılı değiştirme: 1 Ocak'ı seç.
+    if (targetDate.getFullYear() < today.getFullYear()) {
+      targetDate.setFullYear(today.getFullYear(), 0, 1);
+    }
+    const pad2 = n => String(n).padStart(2, '0');
+    const targetISO = targetDate.getFullYear() + '-' + pad2(targetDate.getMonth() + 1) + '-' + pad2(targetDate.getDate());
+    const targetTR = pad2(targetDate.getDate()) + '.' + pad2(targetDate.getMonth() + 1) + '.' + targetDate.getFullYear();
+    const dateInput = startDateWidget.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+    if (!dateInput) {
+      dbg('Evrak Tarihi Başlangıç kutusu bulunamadı; arama yapılmadı.');
+      return;
+    }
+
+    // DevExtreme Angular bileşeninin gerçek instance'ına MAIN world köprüsü üzerinden eriş.
+    // Content script isolated world'de çalıştığından window.DevExpress burada görünmeyebilir.
+    const dateBridge = await chrome.runtime.sendMessage({
+      type: 'EBYSX_SET_SEARCH_START_DATE',
+      dateValue: targetISO
+    }).catch(e => ({ ok:false, error:String(e) }));
+    const dateResult = dateBridge && dateBridge.result;
+    dbg('Evrak Tarihi Başlangıç MAIN-world kontrolü: ' + JSON.stringify(dateResult || dateBridge));
+    if (!dateBridge || !dateBridge.ok || !dateResult || !dateResult.dateSet) {
+      dbg('Başlangıç tarihi MAIN-world bileşen API üzerinden doğrulanamadı; arama yapılmadı.');
+      return;
+    }
+
+    // Test formundaki Evrak No ile EBYS arama penceresinde arama yap.
+    const wantedNo = String($('x-ilgi-evrakno').value || '').trim();
+    const wantedPerson = String($('x-ilgi-kisi').value || '').trim();
+    if (!wantedNo) { dbg('Evrak No girilmedi; arama yapılmadı.'); return; }
+    const numberWidget = [...comp.querySelectorAll('dx-number-box,dx-text-box')].find(w => {
+      const lab = norm(w.querySelector('.dx-field-item-label-text,.dx-texteditor-label,label')?.textContent || '');
+      const attrs = [...w.querySelectorAll('input')].map(x => norm([x.getAttribute('aria-label'),x.id,x.name,x.getAttribute('placeholder')].filter(Boolean).join(' '))).join(' ');
+      return /evrak\s*no/.test(lab + ' ' + attrs);
+    });
+    const numberInput = numberWidget?.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+    if (!numberInput) { dbg('EBYS arama penceresinde Evrak No alanı bulunamadı.'); return; }
+
+    // dx-number-box yalnızca input.value değişikliğini değil, kendi editör olaylarını da dinler.
+    // Önce alanı odakla, değeri temizleyip yaz, input/change/keyup/blur olaylarını sırayla gönder.
+    numberInput.focus();
+    setNative(numberInput, '');
+    numberInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Backspace', code: 'Backspace' }));
+    setNative(numberInput, wantedNo);
+    numberInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '9', code: 'Digit9' }));
+    numberInput.dispatchEvent(new Event('blur', { bubbles: true }));
+    numberInput.blur();
+    await sleep(500);
+    const actualNo = String(numberInput.value || '').replace(/[^0-9]/g, '');
+    dbg('Evrak No bileşenine değer aktarıldı. İstenen=' + wantedNo + ' | kutuda görünen=' + actualNo +
+      (wantedPerson ? '\nİlgi kişi/kurum bilgisi: ' + wantedPerson : ''));
+    if (actualNo !== wantedNo.replace(/[^0-9]/g, '')) {
+      dbg('Evrak No kutusu istenen değeri korumadı; güvenlik için Ara düğmesine basılmadı.');
+      return;
+    }
+    const searchButton = [...comp.querySelectorAll('button,[role="button"]')].find(b => isVisible(b) && norm(b.innerText || b.textContent) === 'ara');
+    if (!searchButton) { dbg('"Ara" düğmesi bulunamadı; arama gönderilmedi.'); return; }
+    await sleep(250);
+    clk(searchButton);
+    dbg('Evrak No kutusunda ' + actualNo + ' doğrulandı; Ara düğmesine basıldı.');
+    dbg('Ara komutu gönderildi; sonuç tablosu yenilenmesi bekleniyor...');
+    let matchRow = null;
+    let lastRows = [];
+    for (let wait = 0; wait < 50 && !matchRow; wait++) {
+      await sleep(300);
+      // Angular/DevExtreme tabloyu yeniden oluşturabilir; her turda bileşeni ve satırları yeniden al.
+      const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
+      const gridRows = [...liveComp.querySelectorAll('#gridContainer .dx-data-row')].filter(isVisible);
+      lastRows = gridRows.slice(0, 12).map(row => norm(row.innerText || row.textContent));
+      // Yalnızca girilen Evrak No ile tam eşleşen satır seçilir.
+      matchRow = gridRows.find(row => [...row.querySelectorAll('td[aria-colindex="3"],td')].some(cell =>
+        String(cell.textContent || '').replace(/\s/g, '') === wantedNo
+      )) || null;
+    }
+    if (!matchRow) {
+      dbg('Arama sonrası Evrak No ' + wantedNo + ' bulunamadı. Görünen ilk satırlar=' + JSON.stringify(lastRows) +
+        '\nTablo satır sayısı=' + lastRows.length + '\nEvrak No alanı=' + actualNo);
+      return;
+    }
+    // Kayıt tarihini aktarım penceresi kapanmadan, bulunan aynı satırdan al ve sakla.
+    const kayitTarihiHucre = matchRow.querySelector('td[aria-colindex="8"]');
+    const kayitTarihi = String(kayitTarihiHucre?.textContent || '').trim();
+    window.__ebysxLastIlgiKayitTarihi = kayitTarihi;
+    window.__ebysxLastIlgiEvrakNo = wantedNo;
+    // Grid'de Evrak No'nun SAĞINDA yer alan ilk veri hücresi "Sayı" sütunudur.
+    // Sabit seçim sütunu ve aria-colindex farklılıklarına takılmamak için Evrak No
+    // hücresini bulup hemen sonraki hücreyi okuyoruz.
+    const evrakNoHucre = [...matchRow.querySelectorAll('td')].find(td =>
+      String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
+    );
+    const sayiHucre = evrakNoHucre?.nextElementSibling || null;
+    const sayiDegeri = String(sayiHucre?.textContent || '').replace(/\s+/g, ' ').trim();
+    window.__ebysxLastIlgiSayiliYazi = !!sayiDegeri;
+    dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (8. sütun)=' +
+      (kayitTarihi || 'hücre boş veya bulunamadı') + ' | sağındaki Sayı hücresi=' +
+      (sayiDegeri || '(boş veya bulunamadı)') + ' | sayılı yazı=' + !!sayiDegeri +
+      '. Tarih ve yazı türü saklandı.');
+    matchRow.scrollIntoView({block:'center'});
+    await sleep(250);
+    // EBYS grid'inde dx-command-select hücresi boş (&nbsp;); seçim DevExtreme klavye
+    // navigasyonu üzerinden yapılmalı. Önce satırı odakla, ardından Space ile seçimi değiştir.
+    const noCell = [...matchRow.querySelectorAll('td[aria-colindex="3"]')].find(td =>
+      String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
+    );
+    if (!noCell) {
+      dbg('Evrak No ' + wantedNo + ' satırı bulundu ancak aria-colindex=3 hücresi doğrulanamadı.');
+      return;
+    }
+    const selectCell = matchRow.querySelector('td.dx-command-select[aria-colindex="1"]') ||
+      matchRow.querySelector('td.dx-command-select');
+    if (!selectCell) {
+      dbg('Evrak No ' + wantedNo + ' satırında td.dx-command-select bulunamadı.');
+      return;
+    }
+    const liveRow = noCell.closest('tr') || matchRow;
+    const grid = liveRow.closest('.dx-datagrid');
+    const isChecked = row => row.getAttribute('aria-selected') === 'true' ||
+      row.classList.contains('dx-selection') ||
+      !!row.querySelector('td.dx-command-select .dx-checkbox-checked');
+    let gridInstance = null;
+    if (!isChecked(liveRow)) {
+      // İçerik betiğinin izole dünyasında DevExpress globali görünmeyebilir.
+      // Bu nedenle önce sayfanın gerçek DataGrid örneğini DOM üzerindeki jQuery verisinden ara.
+      try {
+        const jq = window.jQuery || window.$;
+        if (jq && grid) {
+          gridInstance = jq(grid).dxDataGrid('instance');
+        }
+      } catch (_) {}
+      if (!gridInstance) {
+        try {
+          const dxGrid = window.DevExpress?.ui?.dxDataGrid;
+          if (dxGrid?.getInstance && grid) gridInstance = dxGrid.getInstance(grid);
+        } catch (_) {}
+      }
+
+      if (gridInstance) {
+        try {
+          const visibleRows = gridInstance.getVisibleRows ? gridInstance.getVisibleRows() : [];
+          const dataRow = visibleRows.find(item => item.rowType === 'data' && item.data &&
+            Object.values(item.data).some(value =>
+              String(value ?? '').trim().replace(/\s/g, '') === wantedNo
+            ));
+          if (dataRow && dataRow.key !== undefined) {
+            await gridInstance.selectRows([dataRow.key], true);
+            await sleep(400);
+            dbg('DevExtreme selectRows çağrıldı; seçili anahtar sayısı=' +
+              (gridInstance.getSelectedRowKeys?.().length ?? 'bilinmiyor'));
+          } else {
+            dbg('DataGrid örneği var ancak ' + wantedNo + ' için kayıt anahtarı bulunamadı.');
+          }
+        } catch (e) {
+          dbg('DataGrid API seçim hatası: ' + (e?.message || e));
+        }
+      } else {
+        dbg('DataGrid örneği izole dünyadan alınamadı; gerçek seçim hücresine tıklama deneniyor.');
+      }
+    }
+
+    // DevExtreme'in seçim sütunu HTML'de boş (&nbsp;) olsa da tıklama olayı grid tarafından yakalanabilir.
+    let currentRow = [...(grid || liveRow.parentElement).querySelectorAll('tr.dx-data-row')].find(row =>
+      [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
+        String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
+      )
+    ) || liveRow;
+    let currentSelectCell = currentRow.querySelector('td.dx-command-select[aria-colindex="1"]') ||
+      currentRow.querySelector('td.dx-command-select');
+    if (!isChecked(currentRow) && currentSelectCell) {
+      currentSelectCell.scrollIntoView({block:'center',inline:'center'});
+      clk(currentSelectCell);
+      await sleep(500);
+      currentRow = currentSelectCell.closest('tr') || currentRow;
+    }
+    if (!isChecked(currentRow)) {
+      // Bazı ekranlarda seçim selectByClick ile tüm satırdan yapılır.
+      clk(currentRow);
+      await sleep(500);
+    }
+
+    currentRow = [...(grid || liveRow.parentElement).querySelectorAll('tr.dx-data-row')].find(row =>
+      [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
+        String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
+      )
+    ) || currentRow;
+
+    // DevExtreme seçim sütunu sabitlenmiş ayrı bir tabloda render edilmiş olabilir.
+    // Bu durumda evrak numarasının bulunduğu satırda ikon yoktur; aynı aria-rowindex'li
+    // sabit sütun satırındaki gerçek span.dx-checkbox-icon tıklanmalıdır.
+    if (!isChecked(currentRow)) {
+      const targetRowIndex = currentRow.getAttribute('aria-rowindex');
+      const allIcons = [...(grid || document).querySelectorAll('.dx-checkbox-icon')];
+      const matchingIcons = allIcons.filter(icon => {
+        const iconRow = icon.closest('tr');
+        return iconRow &&
+          iconRow.getAttribute('aria-rowindex') === targetRowIndex &&
+          icon.closest('.dx-datagrid') === grid;
+      });
+      dbg('Sabit seçim sütunu taraması: hedef aria-rowindex=' + targetRowIndex +
+        ', eşleşen ikon=' + matchingIcons.length + ', toplam ikon=' + allIcons.length +
+        ', ikon satırları=' + JSON.stringify(allIcons.map(icon => ({
+          rowIndex: icon.closest('tr')?.getAttribute('aria-rowindex') || '',
+          rowClass: icon.closest('tr')?.className || '',
+          cellIndex: icon.closest('td')?.getAttribute('aria-colindex') || '',
+          tableClass: icon.closest('table')?.className || ''
+        }))));
+      const rowIcon = matchingIcons.find(icon => !icon.closest('.dx-checkbox-checked'));
+      if (rowIcon) {
+        rowIcon.scrollIntoView({block:'center',inline:'center'});
+        clk(rowIcon);
+        await sleep(600);
+        currentRow = [...(grid || liveRow.parentElement).querySelectorAll('tr.dx-data-row')].find(row =>
+          [...row.querySelectorAll('td[aria-colindex="3"]')].some(td =>
+            String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
+          )
+        ) || currentRow;
+        dbg('Aynı satır numarasındaki sabit seçim ikonu tıklandı; seçim=' + isChecked(currentRow));
+      }
+    }
+    const currentCell = currentRow.querySelector('td.dx-command-select') || currentSelectCell;
+    const verified = isChecked(currentRow);
+    if (!verified) {
+      const gridIcons = [...(grid || currentRow).querySelectorAll('.dx-checkbox-icon')].map(icon => ({
+        html: icon.outerHTML,
+        rowText: icon.closest('tr')?.innerText?.trim().slice(0,180) || '',
+        cellIndex: icon.closest('td')?.getAttribute('aria-colindex') || ''
+      }));
+      dbg('Evrak No ' + wantedNo + ' bulundu fakat seçim doğrulanamadı. ' +
+        'aria-selected=' + currentRow.getAttribute('aria-selected') +
+        ', class=' + currentRow.className +
+        ', seçim hücresi=' + (currentCell?.outerHTML || 'YOK') +
+        ', griddeki checkbox ikonları=' + JSON.stringify(gridIcons));
+      return;
+    }
+    dbg('Evrak No ' + wantedNo + ' satırı seçildi ve DOM üzerinden doğrulandı.');
+
+    // Bu aktarım düğmesi ebys-evrak-arama bileşeninin dışında, Angular
+    // sarmalayıcısında (button.btn.btn-success) render ediliyor. Bu nedenle
+    // yalnızca bileşen içini değil, sayfadaki gerçek düğmeleri tara.
+    const transferButton = [...document.querySelectorAll('button.btn-success, button')].find(b => {
+      if (root.contains(b)) return false;
+      // toLocaleLowerCase('tr-TR') ASCII "I" harfini "ı" yapar;
+      // EBYS düğmesindeki "Ilgi" yazımı için standart toLowerCase kullan.
+      const label = String(b.innerText || b.textContent || '')
+        .replace(/\\s+/g, ' ').trim().toLowerCase()
+        .replace(/[“”]/g, '"');
+      return label.includes('seçilenleri') && label.includes('ilgi') &&
+        label.includes('olarak aktar') &&
+        !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+    });
+    if (!transferButton) {
+      dbg('Seçim kutusu işaretlendi fakat etkin "Seçilenleri Ilgi olarak aktar" düğmesi bulunamadı. Aktarım yapılmadı.');
+      return;
+    }
+    clk(transferButton);
+    await sleep(900);
+    const finalTransfer = [...document.querySelectorAll('button')].find(b =>
+      !root.contains(b) && isVisible(b) && norm(b.innerText || b.textContent) === 'aktar' &&
+      !b.disabled && b.getAttribute('aria-disabled') !== 'true'
+    );
+    if (!finalTransfer) {
+      dbg('"Seçilenleri Ilgi olarak aktar" tıklandı; son ekrandaki "Aktar" düğmesi bulunamadı. Ekran kontrolü gerekli.');
+      return;
+    }
+    clk(finalTransfer);
+    await sleep(1000);
+
+    // EBYS'nin otomatik oluşturduğu "tarih tarihli dilekçe" metnini,
+    // girilen kişi/kurum + kayıt tarihi + evrak numarasıyla oluşturulan metinle değiştir.
+    const kayitTarihiHam = String(window.__ebysxLastIlgiKayitTarihi || '').trim();
+    // Kayıt tarihi saat içeriyor olsa bile yalnızca gg.aa.yyyy bölümünü kullan.
+    const kayitTarihiMetin = kayitTarihiHam.match(/\b(\d{2}\.\d{2}\.\d{4})\b/)?.[1] || '';
+    const kisiHarfleri = Array.from(wantedPerson).filter(ch => /[a-zçğıöşü]/i.test(ch));
+    const kisiSonHarf = kisiHarfleri[kisiHarfleri.length - 1] || '';
+    const sonUnlu = (Array.from(wantedPerson).reverse().find(ch => /[aeıioöuü]/i.test(ch)) || 'i').toLocaleLowerCase('tr');
+    const ekTablosu = { a:'ın', ı:'ın', e:'in', i:'in', o:'un', u:'un', ö:'ün', ü:'ün' };
+    // Özel adlara gelen ek kesmeyle ayrılır: Harita'nın, Kurumun değil Kurum'un.
+    const iyelikEki = (/[aeıioöuü]/i.test(kisiSonHarf) ? 'n' : '') + (ekTablosu[sonUnlu] || 'in');
+    const sayiliYaziMi = window.__ebysxLastIlgiSayiliYazi === true;
+    const ilgiMetni = wantedPerson + "'" + iyelikEki + ' ' + kayitTarihiMetin +
+      ' tarih ve ' + wantedNo + (sayiliYaziMi ? ' sayılı yazısı.' : ' kayıt sayılı dilekçesi.');
+    const aciklamaAdaylari = [...document.querySelectorAll('input[maxlength="255"]')]
+      .filter(input => !root.contains(input));
+    const aciklamaInput = aciklamaAdaylari.find(isVisible) || aciklamaAdaylari[0] || null;
+    dbg('İlgi açıklama alanı taraması: tarih ham=' + kayitTarihiHam +
+      ' | tarih=' + kayitTarihiMetin + ' | maxlength=255 alan sayısı=' + aciklamaAdaylari.length +
+      ' | görünür=' + !!(aciklamaInput && isVisible(aciklamaInput)));
+    if (aciklamaInput && wantedPerson && kayitTarihiMetin && wantedNo) {
+      aciklamaInput.focus();
+      setNative(aciklamaInput, ilgiMetni);
+      aciklamaInput.dispatchEvent(new Event('input', { bubbles:true }));
+      aciklamaInput.dispatchEvent(new Event('change', { bubbles:true }));
+      aciklamaInput.blur();
+      dbg('İlgi açıklaması otomatik metnin yerine yazıldı: ' + ilgiMetni);
+      ilgiKullanimArtir(wantedPerson);
+    } else {
+      dbg('Aktarım tamamlandı ancak açıklama alanı veya gerekli bilgi bulunamadı. Kişi/kurum=' +
+        wantedPerson + ' | Kayıt Tarihi=' + kayitTarihiMetin + ' | Evrak No=' + wantedNo);
+    }
+    dbg('Evrak No ' + wantedNo + ' seçildi ve iki aktarım adımı tamamlandı. Saklanan Kayıt Tarihi=' + (kayitTarihiMetin || '(bulunamadı)') + '.');
+    return !!(aciklamaInput && wantedPerson && kayitTarihiMetin && wantedNo);
+  }
   $('x-ekbtn').onclick = addEk;
+  $('x-ilgi-test').onclick = testSistemIciIlgi;
+
+  // İlgi kişi/kurum/yer listesi: açılır panelde gösterilir, tarayıcıda kalıcı saklanır.
+  const ILGI_LIST_KEY = 'ilgiKisiKurumYerListesi';
+  // Eski sürümdeki düz metin dizisi de okunur; yeni biçimde kullanım sayısı saklanır.
+  const ilgiListeOku = () => {
+    try {
+      const v = JSON.parse(get(ILGI_LIST_KEY, '[]'));
+      if (!Array.isArray(v)) return [];
+      const tekil = [];
+      v.forEach(x => {
+        const item = typeof x === 'string'
+          ? { ad: x.trim(), kullanim: 0 }
+          : { ad: String(x?.ad || '').trim(), kullanim: Math.max(0, Number(x?.kullanim) || 0) };
+        if (!item.ad) return;
+        const eski = tekil.find(y => y.ad.toLocaleLowerCase('tr') === item.ad.toLocaleLowerCase('tr'));
+        if (eski) eski.kullanim = Math.max(eski.kullanim, item.kullanim);
+        else tekil.push(item);
+      });
+      return tekil;
+    } catch (_) { return []; }
+  };
+  const ilgiListeYaz = liste => set(ILGI_LIST_KEY, JSON.stringify(liste));
+  function ilgiKullanimArtir(ad) {
+    const anahtar = String(ad || '').trim().toLocaleLowerCase('tr');
+    const liste = ilgiListeOku();
+    const kayit = liste.find(x => x.ad.toLocaleLowerCase('tr') === anahtar);
+    if (!kayit) return;
+    kayit.kullanim++;
+    ilgiListeYaz(liste);
+    ilgiListeCiz();
+    dbg('İlgi kişi/kurum kullanım sayısı artırıldı: ' + kayit.ad + ' (' + kayit.kullanim + ')');
+  }
+  function ilgiListeCiz() {
+    const box = $('x-ilgi-kisi-liste');
+    const q = String($('x-ilgi-kisi-ara').value || '').trim().toLocaleLowerCase('tr');
+    const liste = ilgiListeOku().sort((a,b) => b.kullanim - a.kullanim || a.ad.localeCompare(b.ad, 'tr'));
+    const gorunen = liste.filter(x => !q || x.ad.toLocaleLowerCase('tr').includes(q));
+    box.innerHTML = '';
+    $('x-ilgi-kisi-ac').textContent = 'Kayıtlıları Göster (' + liste.length + ') ' + ($('x-ilgi-kisi-pop').style.display === 'none' ? '▾' : '▴');
+    if (!liste.length) {
+      const bilgi = document.createElement('div');
+      bilgi.textContent = 'Henüz kayıt yok. Bir isim yazıp “+ Listeye Ekle” düğmesine basın.';
+      bilgi.style.cssText = 'padding:7px;color:#777;font-size:11px';
+      box.appendChild(bilgi); return;
+    }
+    if (!gorunen.length) {
+      const bilgi = document.createElement('div');
+      bilgi.textContent = 'Eşleşen kayıt bulunamadı.';
+      bilgi.style.cssText = 'padding:7px;color:#777;font-size:11px';
+      box.appendChild(bilgi); return;
+    }
+    gorunen.forEach(item => {
+      const ad = item.ad;
+      const satir = document.createElement('div');
+      satir.style.cssText = 'display:flex;align-items:center;gap:4px;padding:2px 3px;border-bottom:1px solid #eee';
+      const sec = document.createElement('button');
+      sec.type = 'button'; sec.textContent = ad; sec.title = 'Seçmek için tıklayın';
+      sec.style.cssText = 'flex:1;min-width:0;text-align:left;border:0;background:transparent;color:#333;padding:6px 5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis';
+      sec.onmouseenter = () => sec.style.background = '#e3f2fd';
+      sec.onmouseleave = () => sec.style.background = 'transparent';
+      sec.onclick = () => { $('x-ilgi-kisi').value = ad; $('x-ilgi-kisi-pop').style.display = 'none'; ilgiListeCiz(); };
+      const sil = document.createElement('button');
+      sil.type = 'button'; sil.textContent = '×'; sil.title = 'Listeden sil';
+      sil.style.cssText = 'border:0;border-radius:3px;background:#fbe9e7;color:#b71c1c;padding:3px 9px;cursor:pointer;font-size:15px';
+      sil.onclick = () => {
+        ilgiListeYaz(ilgiListeOku().filter(x => x.ad !== ad));
+        if ($('x-ilgi-kisi').value === ad) $('x-ilgi-kisi').value = '';
+        ilgiListeCiz();
+      };
+      satir.append(sec, sil); box.appendChild(satir);
+    });
+  }
+  $('x-ilgi-kisi-ac').onclick = () => {
+    const pop = $('x-ilgi-kisi-pop');
+    pop.style.display = pop.style.display === 'none' ? 'block' : 'none';
+    ilgiListeCiz();
+    if (pop.style.display !== 'none') $('x-ilgi-kisi-ara').focus();
+  };
+  $('x-ilgi-kisi-ara').addEventListener('input', ilgiListeCiz);
+  $('x-ilgi-kisi-ekle').onclick = () => {
+    const ad = String($('x-ilgi-kisi').value || '').trim();
+    if (!ad) { dbg('Listeye eklenecek kişi/kurum/yer adını yazın.'); $('x-ilgi-kisi').focus(); return; }
+    const liste = ilgiListeOku();
+    if (!liste.some(x => x.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))) {
+      liste.push({ ad, kullanim: 0 }); ilgiListeYaz(liste);
+      dbg('İlgi listesine eklendi: ' + ad);
+    } else dbg('Bu kayıt listede zaten var: ' + ad);
+    $('x-ilgi-kisi-pop').style.display = 'block';
+    $('x-ilgi-kisi-ara').value = '';
+    ilgiListeCiz();
+  };
+  $('x-ilgi-kisi-temizle').onclick = () => { $('x-ilgi-kisi').value = ''; };
+  ilgiListeCiz();
   async function pickRota(q) {
     const t = await openField('rota'); if (!t) { dbg('Rota alanı bulunamadı'); return false; }
     await sleep(900);
@@ -1489,9 +2062,16 @@
     const t = SABLONLAR.find(x => x.id === id); if (!t) return;
     CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
     $('x-tname').textContent = t.ad;
-    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id !== 'tevhitifraz' ? '' : 'none'; });
-    root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
-    if (id === 'kyasinir') { KSEN = get('kya_sen', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['a']); }
+    root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = (id !== 'tevhitifraz' && id !== 'kyasinirtehvit') ? '' : 'none'; });
+    // Sistem İçi İlgi aktarımı ve Sayı sütununa göre cümle kurma özelliği:
+    // KYA içi ifraz, tevhit + ifraz ve KYA sınırından ifraz şablonlarında da kullanılabilir.
+    const ilgiAktif = ['ifraz', 'ifraztest', 'tevhitifraz', 'kyasinir', 'kyasinirtehvit'].includes(id);
+    $('x-ilgi-test').style.display = ilgiAktif ? '' : 'none';
+    $('x-ilgi-fields').style.display = ilgiAktif ? '' : 'none';
+    $('x-ilgi-test').textContent = id === 'ifraztest' ? 'Sistem İçi İlgi Testi' : 'Sistem İçi İlgi Aktar';
+    root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = (id === 'tevhitifraz' || id === 'kyasinirtehvit') ? '' : 'none'; });
+    if (id === 'kyasinir') { KSEN = get('kya_sen_kyasinir', get('kya_sen', 'iki')) === 'tek' ? 'tek' : 'iki'; OUT = new Set([KSEN === 'iki' ? 'a' : 'a']); }
+    if (id === 'kyasinirtehvit') { KSEN = get('kya_sen_kyasinirtehvit', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['b']); }
     $('x-cinsvar').checked = !!t.cinsVar;
     $('x-cins').value = t.cins ? get('cins_' + id, t.cins) : get('cins', '');
     $('x-n').max = LET().length; $('x-n').value = get('n_' + id, t.n); resetFromN();
@@ -1640,6 +2220,15 @@
     // ve "Ek Üst Veriler" açık kalır. Metin, şablon yenilemesi bitince en sonda yazılır.
     await addEk();
     await sleep(900);
+    // İlgi alanları doldurulmuşsa, EBYS evrakı seçilip açıklaması hazırlanır. Boşsa kullanıcıyı zorlamadan atlanır.
+    if (String($('x-ilgi-kisi').value || '').trim() && String($('x-ilgi-evrakno').value || '').trim()) {
+      dbg('HEPSİNİ DOLDUR: Sistem İçi İlgi aktarımı başlatılıyor...');
+      const ilgiOk = await testSistemIciIlgi(true);
+      dbg('HEPSİNİ DOLDUR: Sistem İçi İlgi sonucu=' + (ilgiOk ? 'başarılı' : 'tamamlanamadı; teşhis kayıtlarını kontrol edin'));
+    } else {
+      dbg('HEPSİNİ DOLDUR: İlgi aktarımı yapılmadı. Otomatik aktarım için İlgi Kişi/Kurum/Yer ve Evrak No alanlarını doldurun.');
+    }
+    await sleep(500);
     await fillEvrak(); await sleep(900);
     await fillMetin(true);      // içeride şablonun yenilenmesini bekler
   };
