@@ -1406,55 +1406,16 @@
       return;
     }
 
-    // DevExtreme date-box değerini input.value üzerinden değil, widget API'sinden değiştir.
-    // Böylece ekrandaki metinle birlikte Angular/DevExtreme modelindeki tarih de güncellenir.
-    const dateEditor = dateInput.closest('.dx-datebox') ||
-      startDateWidget.querySelector('.dx-datebox');
-    let dateInstance = null;
-    try {
-      const dxDateBox = window.DevExpress?.ui?.dxDateBox;
-      if (dxDateBox?.getInstance && dateEditor) dateInstance = dxDateBox.getInstance(dateEditor);
-      if (!dateInstance && dxDateBox?.getInstance) dateInstance = dxDateBox.getInstance(startDateWidget);
-    } catch (e) {
-      dbg('DevExtreme tarih bileşeni instance erişimi: ' + (e?.message || e));
-    }
-    // Bazı EBYS sürümlerinde DevExtreme jQuery eklentisi üzerinden erişiliyor.
-    if (!dateInstance) {
-      try {
-        const jq = window.jQuery || window.$;
-        const jqTarget = dateEditor || startDateWidget;
-        if (jq && jqTarget && typeof jq(jqTarget).dxDateBox === 'function') {
-          dateInstance = jq(jqTarget).dxDateBox('instance');
-        }
-      } catch (e) {
-        dbg('jQuery tarih bileşeni erişimi: ' + (e?.message || e));
-      }
-    }
-    if (!dateInstance) {
-      dbg('DevExtreme dxDateBox instance bulunamadı; tarih değiştirilmedi ve arama yapılmadı.');
-      return;
-    }
-    try {
-      dateInstance.option('value', new Date(
-        targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 12, 0, 0
-      ));
-    } catch (e) {
-      dbg('DevExtreme tarih değeri atanamadı: ' + (e?.message || e));
-      return;
-    }
-    await sleep(700);
-    const actualStartDate = String(dateInput.value || '').trim();
-    const hiddenStartDate = String(startDateWidget.querySelector('input[type="hidden"]')?.value || '').trim();
-    const instanceDate = dateInstance.option('value');
-    const instanceISO = instanceDate instanceof Date && !Number.isNaN(instanceDate.getTime())
-      ? instanceDate.getFullYear() + '-' + pad2(instanceDate.getMonth() + 1) + '-' + pad2(instanceDate.getDate())
-      : '';
-    dbg('Evrak Tarihi Başlangıç kontrolü. Hedef=' + targetTR +
-      ' | kutuda görünen=' + actualStartDate +
-      ' | gizli değer=' + hiddenStartDate +
-      ' | widget değeri=' + instanceISO);
-    if (instanceISO !== targetISO || (actualStartDate !== targetTR && hiddenStartDate !== targetISO)) {
-      dbg('Başlangıç tarihi doğrulanamadı; arama yapılmadı.');
+    // DevExtreme Angular bileşeninin gerçek instance'ına MAIN world köprüsü üzerinden eriş.
+    // Content script isolated world'de çalıştığından window.DevExpress burada görünmeyebilir.
+    const dateBridge = await chrome.runtime.sendMessage({
+      type: 'EBYSX_SET_SEARCH_START_DATE',
+      dateValue: targetISO
+    }).catch(e => ({ ok:false, error:String(e) }));
+    const dateResult = dateBridge && dateBridge.result;
+    dbg('Evrak Tarihi Başlangıç MAIN-world kontrolü: ' + JSON.stringify(dateResult || dateBridge));
+    if (!dateBridge || !dateBridge.ok || !dateResult || !dateResult.dateSet) {
+      dbg('Başlangıç tarihi MAIN-world bileşen API üzerinden doğrulanamadı; arama yapılmadı.');
       return;
     }
 
