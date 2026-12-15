@@ -1617,12 +1617,16 @@
     }
     dbg('Evrak No ' + wantedNo + ' satırı seçildi ve DOM üzerinden doğrulandı.');
 
-    const liveComp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el)) || comp;
-    const transferRe = /seçilenleri\\s*["“]?ilgi["”]?\\s*olarak\\s*aktar/i;
-    const transferButton = [...liveComp.querySelectorAll('button')].find(b =>
-      isVisible(b) && transferRe.test(norm(b.innerText || b.textContent)) &&
-      !b.disabled && b.getAttribute('aria-disabled') !== 'true'
-    );
+    // Bu aktarım düğmesi ebys-evrak-arama bileşeninin dışında, Angular
+    // sarmalayıcısında (button.btn.btn-success) render ediliyor. Bu nedenle
+    // yalnızca bileşen içini değil, sayfadaki gerçek düğmeleri tara.
+    const transferButton = [...document.querySelectorAll('button.btn-success, button')].find(b => {
+      if (root.contains(b)) return false;
+      const label = String(b.innerText || b.textContent || '')
+        .replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr-TR');
+      return label === 'seçilenleri "ilgi" olarak aktar' &&
+        !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+    });
     if (!transferButton) {
       dbg('Seçim kutusu işaretlendi fakat etkin "Seçilenleri Ilgi olarak aktar" düğmesi bulunamadı. Aktarım yapılmadı.');
       return;
