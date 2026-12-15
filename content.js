@@ -1377,6 +1377,86 @@
       '\nGrid sütunları=' + JSON.stringify(gridHeaders));
     if (!comp) return;
 
+    // Evrak Tarihi Başlangıç: bugünden 3 takvim ayı öncesi.
+    // Hesaplanan tarih önceki yıla düşerse aynı yılın 1 Ocak günü kullanılır.
+    const startDateWidget = [...comp.querySelectorAll('dx-date-box')].find(w => {
+      const label = norm(w.querySelector('.dx-field-item-label-text,.dx-texteditor-label,label')?.textContent || '');
+      const input = w.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+      return /evrak tarihi başlangıç/.test(label + ' ' + norm(input?.getAttribute('aria-label') || ''));
+    });
+    if (!startDateWidget) {
+      dbg('Evrak Tarihi Başlangıç tarih alanı bulunamadı; arama yapılmadı.');
+      return;
+    }
+    const today = new Date();
+    const targetDate = new Date(today.getFullYear(), today.getMonth() - 3, today.getDate());
+    if (targetDate.getFullYear() < today.getFullYear()) {
+      targetDate.setFullYear(today.getFullYear(), 0, 1);
+    }
+    // Ay sonu taşmalarını engelle: ör. 31 Mayıs - 3 ay = 28 Şubat.
+    const monthStart = new Date(today.getFullYear(), today.getMonth() - 3, 1);
+    const daysInTargetMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
+    if (targetDate.getFullYear() === monthStart.getFullYear() &&
+        targetDate.getMonth() === monthStart.getMonth()) {
+      targetDate.setDate(Math.min(today.getDate(), daysInTargetMonth));
+    }
+    const pad2 = n => String(n).padStart(2, '0');
+    const targetISO = targetDate.getFullYear() + '-' + pad2(targetDate.getMonth() + 1) + '-' + pad2(targetDate.getDate());
+    const targetTR = pad2(targetDate.getDate()) + '.' + pad2(targetDate.getMonth() + 1) + '.' + targetDate.getFullYear();
+    const dateInput = startDateWidget.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+    if (!dateInput) {
+      dbg('Evrak Tarihi Başlangıç kutusu bulunamadı; arama yapılmadı.');
+      return;
+    }
+
+    // Tarih alanı takvim seçicili olduğundan takvimi açıp gerçek gün hücresini seç.
+    clk(dateInput);
+    await sleep(350);
+    const calendarRoot = () => [...document.querySelectorAll('.dx-calendar, .dx-datebox-wrapper, .dx-overlay-content')]
+      .filter(el => !root.contains(el) && isVisible(el))
+      .find(el => el.querySelector('.dx-calendar-cell'));
+    let calendar = calendarRoot();
+    if (!calendar) {
+      dbg('Evrak Tarihi Başlangıç takvimi açılamadı; arama yapılmadı. Alan=' + dateInput.outerHTML);
+      return;
+    }
+    const monthNames = ['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
+    const targetMonthLabel = monthNames[targetDate.getMonth()];
+    const headerText = () => norm(calendar?.querySelector('.dx-calendar-caption-button, .dx-calendar-navigator .dx-button-text, .dx-calendar-navigator')?.textContent || '');
+    let navCount = 0;
+    while (navCount < 15) {
+      const h = headerText();
+      if (h.includes(targetMonthLabel) && h.includes(String(targetDate.getFullYear()))) break;
+      const prev = calendar.querySelector('.dx-calendar-navigator-previous-view, .dx-calendar-navigator-previous-month, .dx-calendar-navigator .dx-button:first-child');
+      if (!prev) break;
+      clk(prev);
+      await sleep(120);
+      calendar = calendarRoot() || calendar;
+      navCount++;
+    }
+    const dayText = String(targetDate.getDate());
+    const dayCell = [...calendar.querySelectorAll('.dx-calendar-cell:not(.dx-calendar-other-month)')].find(cell => {
+      const label = norm(cell.getAttribute('aria-label') || '');
+      const dataValue = String(cell.getAttribute('data-value') || '');
+      return (cell.textContent || '').trim() === dayText &&
+        ((!label && !dataValue) ||
+         label.includes(dayText) && (label.includes(targetMonthLabel) || label.includes(String(targetDate.getFullYear()))) ||
+         dataValue.includes(targetISO) || dataValue.includes(targetTR));
+    });
+    if (!dayCell) {
+      dbg('Takvimde hedef gün bulunamadı. Hedef=' + targetTR + ', başlık=' + headerText() +
+        ', takvim=' + calendar.outerHTML.slice(0,1200));
+      return;
+    }
+    clk(dayCell);
+    await sleep(400);
+    const actualStartDate = String(dateInput.value || '').trim();
+    dbg('Evrak Tarihi Başlangıç ayarlandı. Hedef=' + targetTR + ' | kutuda görünen=' + actualStartDate);
+    if (actualStartDate !== targetTR && actualStartDate !== targetISO) {
+      dbg('Başlangıç tarihi doğrulanamadı; arama yapılmadı.');
+      return;
+    }
+
     // Test formundaki Evrak No ile EBYS arama penceresinde arama yap.
     const wantedNo = String($('x-ilgi-evrakno').value || '').trim();
     const wantedPerson = String($('x-ilgi-kisi').value || '').trim();
