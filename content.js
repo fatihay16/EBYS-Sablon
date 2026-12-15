@@ -641,7 +641,7 @@
     const aday = outAdaylari();
     OUT = new Set([...OUT].filter(h => aday.includes(h)));
     if (!OUT.size && aday.length) OUT.add(aday[0]);
-    if ((KSEN === 'iki' || CUR === 'kyasinirtehvit') && OUT.size > 1) OUT = new Set([[...OUT][0]]);
+    if (KSEN === 'iki' && OUT.size > 1) OUT = new Set([[...OUT][0]]);
     $('x-out').innerHTML = '';
     aday.forEach(h => {
       const c = document.createElement('span'); c.className = 'ebysx-chip' + (OUT.has(h) ? ' on' : ''); c.textContent = h;
