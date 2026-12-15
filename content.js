@@ -1487,10 +1487,10 @@
     // Sabit seçim sütunu ve aria-colindex farklılıklarına takılmamak için Evrak No
     // hücresini bulup hemen sonraki hücreyi okuyoruz.
     const evrakNoHucre = [...matchRow.querySelectorAll('td')].find(td =>
-      String(td.textContent || '').trim().replace(/\\s/g, '') === wantedNo
+      String(td.textContent || '').trim().replace(/\s/g, '') === wantedNo
     );
     const sayiHucre = evrakNoHucre?.nextElementSibling || null;
-    const sayiDegeri = String(sayiHucre?.textContent || '').replace(/\\s+/g, ' ').trim();
+    const sayiDegeri = String(sayiHucre?.textContent || '').replace(/\s+/g, ' ').trim();
     window.__ebysxLastIlgiSayiliYazi = !!sayiDegeri;
     dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (8. sütun)=' +
       (kayitTarihi || 'hücre boş veya bulunamadı') + ' | sağındaki Sayı hücresi=' +
@@ -2020,8 +2020,12 @@
     CUR = id; $('x-home').style.display = 'none'; $('x-form').style.display = 'block';
     $('x-tname').textContent = t.ad;
     root.querySelectorAll('.t-ifraz').forEach(e => { e.style.display = id !== 'tevhitifraz' ? '' : 'none'; });
-    $('x-ilgi-test').style.display = id === 'ifraztest' ? '' : 'none';
-    $('x-ilgi-fields').style.display = id === 'ifraztest' ? '' : 'none';
+    // Sistem İçi İlgi aktarımı ve Sayı sütununa göre cümle kurma özelliği:
+    // KYA içi ifraz, tevhit + ifraz ve KYA sınırından ifraz şablonlarında da kullanılabilir.
+    const ilgiAktif = ['ifraz', 'ifraztest', 'tevhitifraz', 'kyasinir'].includes(id);
+    $('x-ilgi-test').style.display = ilgiAktif ? '' : 'none';
+    $('x-ilgi-fields').style.display = ilgiAktif ? '' : 'none';
+    $('x-ilgi-test').textContent = id === 'ifraztest' ? 'Sistem İçi İlgi Testi' : 'Sistem İçi İlgi Aktar';
     root.querySelectorAll('.t-tevhit').forEach(e => { e.style.display = id === 'tevhitifraz' ? '' : 'none'; });
     if (id === 'kyasinir') { KSEN = get('kya_sen', 'iki') === 'tek' ? 'tek' : 'iki'; OUT = new Set(['a']); }
     $('x-cinsvar').checked = !!t.cinsVar;
