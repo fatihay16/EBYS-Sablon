@@ -14,13 +14,49 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   const isInsert = message.type === 'EBYSX_INSERT_RICHEDIT';
+  const isDateSet = message.type === 'EBYSX_SET_SEARCH_START_DATE';
   const plainText = message.plain || '';
+  const dateValue = message.dateValue || '';
 
   chrome.scripting.executeScript({
     target: { tabId: sender.tab.id, allFrames: true },
     world: 'MAIN',
     func: async (action, plain) => {
       const safe = fn => { try { return fn(); } catch (e) { return '[hata: ' + String(e).slice(0, 120) + ']'; } };
+      if (action === 'set-search-date') {
+        const wanted = String(plain || '').trim();
+        const boxes = [...document.querySelectorAll('dx-date-box')];
+        const box = boxes.find(w => /evrak\\s*tarihi\\s*başlangıç/i.test(w.innerText || w.textContent || ''));
+        if (!box) return { dateSet: false, message: 'Bu frame içinde Evrak Tarihi Başlangıç dx-date-box bulunamadı.', frameUrl: location.href };
+        const host = box.querySelector('.dx-datebox') || box;
+        const input = box.querySelector('input.dx-texteditor-input');
+        const hidden = box.querySelector('input[type="hidden"]');
+        let instance = null, access = '';
+        try {
+          const ctor = window.DevExpress && window.DevExpress.ui && window.DevExpress.ui.dxDateBox;
+          if (ctor && typeof ctor.getInstance === 'function') { instance = ctor.getInstance(host); access = 'DevExpress.ui.dxDateBox.getInstance'; }
+        } catch (e) { access = 'DevExpress erişim hatası: ' + String(e); }
+        if (!instance) {
+          try {
+            const jq = window.jQuery || window.$;
+            if (jq && typeof jq(host).dxDateBox === 'function') { instance = jq(host).dxDateBox('instance'); access = 'jQuery dxDateBox instance'; }
+          } catch (e) { access = 'jQuery erişim hatası: ' + String(e); }
+        }
+        if (!instance) return { dateSet: false, message: 'MAIN world içinde date-box instance bulunamadı. host=' + host.outerHTML.slice(0,900), frameUrl: location.href };
+        const parts = wanted.split('-').map(Number);
+        if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return { dateSet: false, message: 'Tarih biçimi yyyy-MM-dd değil: ' + wanted };
+        const date = new Date(parts[0], parts[1]-1, parts[2], 12, 0, 0);
+        try { instance.option('value', date); }
+        catch (e) { return { dateSet: false, message: 'instance.option(value) hata: ' + String(e), access }; }
+        await new Promise(resolve => setTimeout(resolve, 350));
+        const actual = input ? input.value : '';
+        const hiddenValue = hidden ? hidden.value : '';
+        const value = instance.option('value');
+        const iso = value instanceof Date && !Number.isNaN(value.getTime())
+          ? value.getFullYear() + '-' + String(value.getMonth()+1).padStart(2,'0') + '-' + String(value.getDate()).padStart(2,'0') : '';
+        return { dateSet: iso === wanted && (hiddenValue === wanted || actual === wanted.split('-').reverse().join('.')),
+          target: wanted, visible: actual, hidden: hiddenValue, instanceValue: iso, access, frameUrl: location.href };
+      }
       const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0, 120));
       const protoNames = obj => {
         const out = [];
@@ -715,9 +751,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         newChecks: nusa
       };
     },
-    args: [isInsert ? 'insert' : 'inspect', plainText]
+    args: [isDateSet ? 'set-search-date' : (isInsert ? 'insert' : 'inspect'), isDateSet ? dateValue : plainText]
   }).then(results => {
     const valid = (results || []).map(r => r && r.result).filter(Boolean);
+    if (isDateSet) {
+      const dateResult = valid.find(r => r && (r.dateSet || /dx-date-box bulunamadı/.test(r.message || '') === false)) || valid[0] || null;
+      sendResponse({ ok: !!dateResult, result: dateResult, allFrames: valid });
+      return;
+    }
     const chosen = valid.find(r => r.inserted || (r.richCandidates && r.richCandidates.length > 0) || (r.editorNodeCount > 0)) || valid[0] || null;
     sendResponse({ ok: true, result: chosen, allFrames: valid.map(r => ({
       frameUrl: r.frameUrl, editorNodeCount: r.editorNodeCount,
