@@ -1322,14 +1322,22 @@
     dbg('"Sistem İçi İlgi" menü seçeneği bulundu; tıklanıyor.');
     clk(item);
     await sleep(900);
+    // Sistem İçi İlgi ekranını Angular bileşeninden yakala; role=dialog şartı arama.
+    const comp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el));
+    const scope = comp || document;
+    const fields = [...scope.querySelectorAll('dx-number-box,dx-text-box,dx-date-box,dx-select-box')].filter(isVisible).map(w => {
+      const label = w.querySelector('.dx-texteditor-label span,[data-mark]')?.textContent?.trim() || '';
+      const input = w.querySelector('input.dx-texteditor-input,input:not([type=hidden])');
+      return {type:w.tagName.toLowerCase(),label,placeholder:input?.placeholder||'',value:input?.value||'',hiddenValue:w.querySelector('input[type=hidden]')?.value||''};
+    });
+    const buttons = [...scope.querySelectorAll('button')].filter(isVisible).map(x => (x.innerText||x.textContent||'').replace(/\\s+/g,' ').trim()).filter(Boolean);
+    const gridHeaders = [...scope.querySelectorAll('#gridContainer .dx-header-row .dx-datagrid-text-content')].map(x=>x.textContent.trim()).filter(Boolean);
     const dialogs = [...document.querySelectorAll('[role="dialog"],[aria-modal="true"],.dx-overlay-content,.modal,.modal-dialog')]
       .filter(el => !root.contains(el) && isVisible(el))
-      .map(el => (el.innerText || el.textContent || '').replace(/\s+/g,' ').trim())
-      .filter(Boolean).sort((a,b)=>a.length-b.length).slice(0,5);
-    const inputs = [...document.querySelectorAll('input,textarea')].filter(el => !root.contains(el) && isVisible(el))
-      .map(el => ({placeholder:el.placeholder||'',aria:el.getAttribute('aria-label')||'',value:(el.value||'').slice(0,80)})).slice(0,12);
-    dbg('SİSTEM İÇİ İLGİ TIKLANDI. Açılan pencere metinleri=' + (dialogs.join(' || ') || 'görünür dialog metni yok') +
-      '\nGörünen giriş alanları=' + JSON.stringify(inputs));
+      .map(el => (el.innerText || el.textContent || '').replace(/\\s+/g,' ').trim()).filter(Boolean).sort((x,y)=>x.length-y.length).slice(0,5);
+    dbg('SİSTEM İÇİ İLGİ EKRANI ' + (comp ? 'ebys-evrak-arama bileşeni bulundu.' : 'bileşen etiketi bulunamadı.') +
+      '\\nAlanlar=' + JSON.stringify(fields) + '\\nButonlar=' + JSON.stringify(buttons) +
+      '\\nGrid sütunları=' + JSON.stringify(gridHeaders) + '\\nDialog metinleri=' + (dialogs.join(' || ') || 'yok'));
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
