@@ -26,88 +26,69 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (action === 'set-search-date') {
         const wanted = String(plain || '').trim();
         const norm = s => String(s || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
-        // EBYS arama penceresi özel Angular elementi içinde; dx-date-box etiketi yerine
-        // DevExtreme'in gerçek .dx-datebox hostunu ve ona bağlı input/label'ı bul.
-        const candidates = [...document.querySelectorAll('.dx-datebox, dx-date-box, [role="group"]')];
-        const matches = [];
-        for (const host of candidates) {
-          const input = host.matches('input') ? host : host.querySelector('input.dx-texteditor-input');
-          if (!input) continue;
-          const labelled = (input.getAttribute('aria-labelledby') || '').split(/\\s+/)
-            .map(id => document.getElementById(id)?.textContent || '').join(' ');
-          let ancestor = host, context = '';
-          for (let depth = 0; ancestor && depth < 7; depth++, ancestor = ancestor.parentElement) {
-            context += ' ' + (ancestor.innerText || ancestor.textContent || '').slice(0, 500);
-            if (/evrak\\s*tarihi\\s*başlangıç/i.test(context)) break;
+        // Tarih inputlarının aria-labelledby değeri doğrudan DevExtreme label ID'sine bağlı.
+        const inputs = [...document.querySelectorAll('input.dx-texteditor-input[aria-labelledby]')];
+        const found = inputs.map(input => {
+          const ids = String(input.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+          const labelText = ids.map(id => document.getElementById(id)?.textContent || '').join(' ');
+          return { input, labelText: norm(labelText) };
+        }).find(x => /evrak\\s*tarihi\\s*başlangıç/.test(x.labelText));
+        if (!found) return {
+          dateSet:false, message:'aria-labelledby üzerinden Evrak Tarihi Başlangıç etiketi bulunamadı.',
+          labelledInputs:inputs.map(x=>({value:x.value,label:(x.getAttribute('aria-labelledby')||'').split(/\\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ')})),
+          frameUrl:location.href
+        };
+        const input = found.input;
+        const host = input.closest('.dx-datebox') || input.closest('dx-date-box') ||
+          input.closest('.dx-widget') || input.parentElement;
+        const hidden = (() => {
+          let p=input;
+          for(let n=0;p&&n<8;n++,p=p.parentElement){
+            const h=p.querySelector && p.querySelector('input[type="hidden"]');
+            if(h)return h;
           }
-          const scoreText = norm(labelled + ' ' + context);
-          if (/evrak\\s*tarihi\\s*başlangıç/.test(scoreText)) matches.push({ host, input, scoreText });
-        }
-        // Bazı sürümlerde label, widget hostunun dışındaki dx-field-item içinde bulunuyor.
-        if (!matches.length) {
-          const inputs = [...document.querySelectorAll('input.dx-texteditor-input')];
-          for (const input of inputs) {
-            let ancestor = input, context = '';
-            for (let depth = 0; ancestor && depth < 8; depth++, ancestor = ancestor.parentElement) {
-              context += ' ' + (ancestor.innerText || ancestor.textContent || '').slice(0, 500);
-              if (/evrak\\s*tarihi\\s*başlangıç/i.test(context)) {
-                const host = input.closest('.dx-datebox') || input.closest('dx-date-box') || input.parentElement;
-                if (host) matches.push({ host, input, scoreText: norm(context) });
-                break;
-              }
-            }
-          }
-        }
-        const found = matches.find(x => /15\\.\\d{2}\\.\\d{4}/.test(x.input.value || '') || x.input.value) || matches[0];
-        if (!found) {
-          return { dateSet: false, message: 'MAIN world: başlangıç tarih inputu bulunamadı.',
-            dateBoxCount: document.querySelectorAll('.dx-datebox').length,
-            dateTagCount: document.querySelectorAll('dx-date-box').length,
-            inputs: [...document.querySelectorAll('input.dx-texteditor-input')].slice(0,30).map(i=>({
-              value:i.value, aria:i.getAttribute('aria-labelledby'),
-              parent:i.parentElement?.parentElement?.outerHTML?.slice(0,350)
-            })), frameUrl: location.href };
-        }
-        const host = found.host, input = found.input;
-        const hidden = host.querySelector('input[type="hidden"]') ||
-          input.parentElement?.parentElement?.querySelector('input[type="hidden"]') ||
-          input.closest('dx-date-box')?.querySelector('input[type="hidden"]');
+          return null;
+        })();
         let instance = null, access = '';
         try {
           const ctor = window.DevExpress && window.DevExpress.ui && window.DevExpress.ui.dxDateBox;
           if (ctor && typeof ctor.getInstance === 'function') {
             instance = ctor.getInstance(host);
-            if (!instance && input.closest('.dx-datebox')) instance = ctor.getInstance(input.closest('.dx-datebox'));
             access = 'DevExpress.ui.dxDateBox.getInstance';
           }
         } catch (e) { access = 'DevExpress erişim hatası: ' + String(e); }
         if (!instance) {
           try {
             const jq = window.jQuery || window.$;
-            const jqHost = input.closest('.dx-datebox') || host;
-            if (jq && typeof jq(jqHost).dxDateBox === 'function') {
-              instance = jq(jqHost).dxDateBox('instance'); access = 'jQuery dxDateBox instance';
+            if (jq && typeof jq(host).dxDateBox === 'function') {
+              instance = jq(host).dxDateBox('instance'); access = 'jQuery dxDateBox instance';
             }
           } catch (e) { access = 'jQuery erişim hatası: ' + String(e); }
         }
-        if (!instance) return { dateSet: false,
-          message: 'Tarih alanı bulundu ancak DevExtreme instance bulunamadı.',
-          hostTag:host.tagName, hostClass:String(host.className||''), visible:input.value,
-          hidden:hidden?.value||'', context:found.scoreText.slice(0,500),
-          hostHtml:host.outerHTML.slice(0,1400), access, frameUrl:location.href };
+        if (!instance) return {
+          dateSet:false,message:'Etiketle doğru tarih inputu bulundu ancak DevExtreme instance alınamadı.',
+          label:found.labelText,visible:input.value,hostTag:host?.tagName,
+          hostClass:String(host?.className||''),hostHtml:host?.outerHTML?.slice(0,1800),
+          hidden:hidden?.value||'',access,frameUrl:location.href
+        };
         const parts = wanted.split('-').map(Number);
-        if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return { dateSet:false,message:'Tarih biçimi yyyy-MM-dd değil: '+wanted };
-        const date = new Date(parts[0], parts[1]-1, parts[2], 12, 0, 0);
-        try { instance.option('value', date); }
-        catch (e) { return { dateSet:false,message:'instance.option(value) hata: '+String(e),access }; }
-        await new Promise(resolve => setTimeout(resolve, 350));
-        const actual = input.value, hiddenValue = hidden?.value || '';
-        const value = instance.option('value');
-        const iso = value instanceof Date && !Number.isNaN(value.getTime())
+        if (parts.length!==3 || parts.some(n=>!Number.isFinite(n))) return {dateSet:false,message:'Tarih biçimi yyyy-MM-dd değil: '+wanted};
+        const date = new Date(parts[0],parts[1]-1,parts[2],12,0,0);
+        try { instance.option('value',date); }
+        catch(e){return {dateSet:false,message:'instance.option(value) hata: '+String(e),access};}
+        await new Promise(resolve=>setTimeout(resolve,400));
+        const actual=input.value, hiddenValue=hidden?.value||'';
+        const value=instance.option('value');
+        const iso=value instanceof Date&&!Number.isNaN(value.getTime())
           ? value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0') : '';
-        return { dateSet: iso===wanted && (hiddenValue===wanted || actual===wanted.split('-').reverse().join('.')),
-          target:wanted,visible:actual,hidden:hiddenValue,instanceValue:iso,access,hostTag:host.tagName,
-          hostClass:String(host.className||''),frameUrl:location.href };
+        const visibleOk=actual===wanted.split('-').reverse().join('.');
+        const hiddenOk=!hiddenValue || hiddenValue===wanted;
+        return {
+          dateSet:iso===wanted && visibleOk && hiddenOk,
+          target:wanted,visible:actual,hidden:hiddenValue,instanceValue:iso,
+          label:found.labelText,access,hostTag:host?.tagName,hostClass:String(host?.className||''),
+          frameUrl:location.href
+        };
       }
       const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0, 120));
       const protoNames = obj => {
