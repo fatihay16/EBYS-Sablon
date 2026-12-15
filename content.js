@@ -1622,9 +1622,13 @@
     // yalnızca bileşen içini değil, sayfadaki gerçek düğmeleri tara.
     const transferButton = [...document.querySelectorAll('button.btn-success, button')].find(b => {
       if (root.contains(b)) return false;
+      // toLocaleLowerCase('tr-TR') ASCII "I" harfini "ı" yapar;
+      // EBYS düğmesindeki "Ilgi" yazımı için standart toLowerCase kullan.
       const label = String(b.innerText || b.textContent || '')
-        .replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr-TR');
-      return label === 'seçilenleri "ilgi" olarak aktar' &&
+        .replace(/\\s+/g, ' ').trim().toLowerCase()
+        .replace(/[“”]/g, '"');
+      return label.includes('seçilenleri') && label.includes('ilgi') &&
+        label.includes('olarak aktar') &&
         !b.disabled && b.getAttribute('aria-disabled') !== 'true';
     });
     if (!transferButton) {
