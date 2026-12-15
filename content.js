@@ -1382,19 +1382,35 @@
     const wantedPerson = String($('x-ilgi-kisi').value || '').trim();
     if (!wantedNo) { dbg('Evrak No girilmedi; arama yapılmadı.'); return; }
     const numberWidget = [...comp.querySelectorAll('dx-number-box,dx-text-box')].find(w => {
-      const lab = norm(w.querySelector('.dx-texteditor-label,.dx-field-item-label-text,label')?.textContent || '');
+      const lab = norm(w.querySelector('.dx-field-item-label-text,.dx-texteditor-label,label')?.textContent || '');
       const attrs = [...w.querySelectorAll('input')].map(x => norm([x.getAttribute('aria-label'),x.id,x.name,x.getAttribute('placeholder')].filter(Boolean).join(' '))).join(' ');
       return /evrak\s*no/.test(lab + ' ' + attrs);
     });
     const numberInput = numberWidget?.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
     if (!numberInput) { dbg('EBYS arama penceresinde Evrak No alanı bulunamadı.'); return; }
+
+    // dx-number-box yalnızca input.value değişikliğini değil, kendi editör olaylarını da dinler.
+    // Önce alanı odakla, değeri temizleyip yaz, input/change/keyup/blur olaylarını sırayla gönder.
+    numberInput.focus();
+    setNative(numberInput, '');
+    numberInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'Backspace', code: 'Backspace' }));
     setNative(numberInput, wantedNo);
-    dbg('Arama penceresinin Evrak No alanına ' + wantedNo + ' yazıldı.' +
+    numberInput.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '9', code: 'Digit9' }));
+    numberInput.dispatchEvent(new Event('blur', { bubbles: true }));
+    numberInput.blur();
+    await sleep(500);
+    const actualNo = String(numberInput.value || '').replace(/[^0-9]/g, '');
+    dbg('Evrak No bileşenine değer aktarıldı. İstenen=' + wantedNo + ' | kutuda görünen=' + actualNo +
       (wantedPerson ? '\nİlgi kişi/kurum bilgisi: ' + wantedPerson : ''));
+    if (actualNo !== wantedNo.replace(/[^0-9]/g, '')) {
+      dbg('Evrak No kutusu istenen değeri korumadı; güvenlik için Ara düğmesine basılmadı.');
+      return;
+    }
     const searchButton = [...comp.querySelectorAll('button,[role="button"]')].find(b => isVisible(b) && norm(b.innerText || b.textContent) === 'ara');
     if (!searchButton) { dbg('"Ara" düğmesi bulunamadı; arama gönderilmedi.'); return; }
+    await sleep(250);
     clk(searchButton);
-    dbg('Ara düğmesine basıldı; sonuçlar bekleniyor...');
+    dbg('Evrak No kutusunda ' + actualNo + ' doğrulandı; Ara düğmesine basıldı.');
     let matchRow = null;
     for (let wait = 0; wait < 40 && !matchRow; wait++) {
       await sleep(300);
