@@ -25,25 +25,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const safe = fn => { try { return fn(); } catch (e) { return '[hata: ' + String(e).slice(0, 120) + ']'; } };
       if (action === 'set-search-date') {
         const wanted = String(plain || '').trim();
-        const norm = s => String(s || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('tr');
-        // Tarih inputlarının aria-labelledby değeri doğrudan DevExtreme label ID'sine bağlı.
-        const inputs = [...document.querySelectorAll('input.dx-texteditor-input[aria-labelledby]')];
-        const found = inputs.map(input => {
-          const ids = String(input.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
-          const labelText = ids.map(id => document.getElementById(id)?.textContent || '').join(' ');
-          return { input, labelText: norm(labelText) };
-        }).find(x => /evrak\\s*tarihi\\s*başlangıç/.test(x.labelText));
-        if (!found) return {
-          dateSet:false, message:'aria-labelledby üzerinden Evrak Tarihi Başlangıç etiketi bulunamadı.',
-          labelledInputs:inputs.map(x=>({value:x.value,label:(x.getAttribute('aria-labelledby')||'').split(/\\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ')})),
+        const pad = n => String(n).padStart(2, '0');
+        const component = document.querySelector('#evrakAramaComponent, ebys-evrak-arama');
+        if (!component) return {dateSet:false,message:'Sistem İçi İlgi arama bileşeni bulunamadı.',frameUrl:location.href};
+        const visible = el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+        };
+        // Etiket/aria-labelledby EBYS'nin Angular bileşeninde DOM'a bağlanmıyor.
+        // Arama bileşenindeki tarih kutularının sırası sabit: Evrak Başlangıç, Evrak Bitiş,
+        // Kayıt Başlangıç, Kayıt Bitiş. İlk görünür dx-date-box başlangıç tarihidir.
+        const inputs = [...component.querySelectorAll('input.dx-texteditor-input')]
+          .filter(input => visible(input) && (
+            input.closest('.dx-datebox') || input.closest('dx-date-box') ||
+            input.closest('.dx-date-box') || input.closest('.dx-widget')
+          ));
+        const input = inputs[0];
+        if (!input) return {
+          dateSet:false,message:'Arama bileşenindeki ilk tarih kutusunun inputu bulunamadı.',
+          dateInputCount:inputs.length,
+          dateBoxes:[...component.querySelectorAll('.dx-datebox,dx-date-box,.dx-date-box')].map(x=>({tag:x.tagName,cls:String(x.className||''),text:x.innerText||''})),
           frameUrl:location.href
         };
-        const input = found.input;
         const host = input.closest('.dx-datebox') || input.closest('dx-date-box') ||
-          input.closest('.dx-widget') || input.parentElement;
+          input.closest('.dx-date-box') || input.closest('.dx-widget');
         const hidden = (() => {
           let p=input;
-          for(let n=0;p&&n<8;n++,p=p.parentElement){
+          for(let n=0;p&&n<10;n++,p=p.parentElement){
             const h=p.querySelector && p.querySelector('input[type="hidden"]');
             if(h)return h;
           }
@@ -66,28 +74,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           } catch (e) { access = 'jQuery erişim hatası: ' + String(e); }
         }
         if (!instance) return {
-          dateSet:false,message:'Etiketle doğru tarih inputu bulundu ancak DevExtreme instance alınamadı.',
-          label:found.labelText,visible:input.value,hostTag:host?.tagName,
-          hostClass:String(host?.className||''),hostHtml:host?.outerHTML?.slice(0,1800),
-          hidden:hidden?.value||'',access,frameUrl:location.href
+          dateSet:false,message:'Başlangıç tarih kutusu bulundu ancak DevExtreme instance alınamadı.',
+          visible:input.value,hostTag:host?.tagName,hostClass:String(host?.className||''),
+          hostHtml:host?.outerHTML?.slice(0,2200),hidden:hidden?.value||'',
+          access,dateInputCount:inputs.length,frameUrl:location.href
         };
         const parts = wanted.split('-').map(Number);
         if (parts.length!==3 || parts.some(n=>!Number.isFinite(n))) return {dateSet:false,message:'Tarih biçimi yyyy-MM-dd değil: '+wanted};
         const date = new Date(parts[0],parts[1]-1,parts[2],12,0,0);
         try { instance.option('value',date); }
         catch(e){return {dateSet:false,message:'instance.option(value) hata: '+String(e),access};}
-        await new Promise(resolve=>setTimeout(resolve,400));
+        await new Promise(resolve=>setTimeout(resolve,500));
         const actual=input.value, hiddenValue=hidden?.value||'';
         const value=instance.option('value');
         const iso=value instanceof Date&&!Number.isNaN(value.getTime())
-          ? value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0') : '';
-        const visibleOk=actual===wanted.split('-').reverse().join('.');
+          ? value.getFullYear()+'-'+pad(value.getMonth()+1)+'-'+pad(value.getDate()) : '';
+        const visibleOk=actual===pad(parts[2])+'.'+pad(parts[1])+'.'+parts[0];
         const hiddenOk=!hiddenValue || hiddenValue===wanted;
         return {
           dateSet:iso===wanted && visibleOk && hiddenOk,
           target:wanted,visible:actual,hidden:hiddenValue,instanceValue:iso,
-          label:found.labelText,access,hostTag:host?.tagName,hostClass:String(host?.className||''),
-          frameUrl:location.href
+          access,hostTag:host?.tagName,hostClass:String(host?.className||''),
+          dateInputCount:inputs.length,frameUrl:location.href
         };
       }
       const names = obj => safe(() => Object.getOwnPropertyNames(obj || {}).slice(0, 120));
