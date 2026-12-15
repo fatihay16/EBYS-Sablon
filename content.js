@@ -1268,76 +1268,76 @@
     $('x-dbg').value = '';
     const norm = v => String(v || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr');
     const isVisible = el => { try { return visible(el); } catch (_) { return false; } };
+    const nativeClick = el => {
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      try { el.click(); return true; } catch (_) { return false; }
+    };
+    const exact = (scope, label) => [...scope.querySelectorAll('body *')].filter(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 4 && norm(el.textContent) === norm(label)
+    ).sort((x,y) => x.textContent.length-y.textContent.length)[0] || null;
     const basliklar = [...document.querySelectorAll('body *')].filter(el =>
       !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
       /^ilgiler(?:\s*\(\d+\))?$/.test(norm(el.textContent))
     );
-    let hedef = null, ikon = null;
+    let overflow = null;
     for (const baslik of basliklar) {
       let p = baslik;
-      for (let i = 0; i < 8 && p && !ikon; i++, p = p.parentElement) {
+      for (let i = 0; i < 8 && p && !overflow; i++, p = p.parentElement) {
         const found = p.querySelector('.dx-icon-overflow');
-        if (found && isVisible(found)) {
-          ikon = found;
-          hedef = found.closest('button,[role="button"],a') || found.parentElement;
+        if (found && isVisible(found)) overflow = found.closest('[role="button"],button,a') || found.parentElement;
+      }
+      if (overflow) break;
+    }
+    if (!overflow) { dbg('İLGİLER başlığının yanındaki üç nokta bulunamadı.'); return; }
+    dbg('İLGİLER ÜÇ NOKTA BULUNDU. Menü açılıyor...');
+    nativeClick(overflow);
+    await sleep(700);
+    const menus = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-context-menu,.dx-dropdownmenu-popup,.dx-menu,.dx-menu-items-container,[role="menu"]')]
+      .filter(el => !root.contains(el) && isVisible(el))
+      .map(el => norm(el.innerText || el.textContent).slice(0,260)).filter(Boolean).slice(0,8);
+    dbg('AÇILAN MENÜLER=' + JSON.stringify(menus));
+    let sistem = exact(document, 'Sistem İçi İlgi');
+    if (!sistem) {
+      const ilgi = exact(document, 'İlgi');
+      if (ilgi) {
+        const menuItem = ilgi.closest('.dx-menu-item,[role="menuitem"],.dx-item,li') || ilgi;
+        dbg('"İlgi" alt menüsü bulundu; üzerine gelme ve tıklama deneniyor. Öğe=' + menuItem.outerHTML.slice(0,500));
+        ['pointerover','mouseover','mouseenter','pointerenter'].forEach(type => {
+          try { menuItem.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,view:window})); } catch (_) {}
+        });
+        await sleep(700);
+        sistem = exact(document, 'Sistem İçi İlgi');
+        if (!sistem) {
+          nativeClick(menuItem);
+          await sleep(700);
+          sistem = exact(document, 'Sistem İçi İlgi');
         }
       }
-      if (hedef) break;
-    }
-    if (!hedef) {
-      const aday = [...document.querySelectorAll('.dx-icon-overflow')].filter(isVisible).slice(0, 15)
-        .map(i => {
-          let p=i; for(let k=0;k<4&&p;k++,p=p.parentElement) {
-            const t=norm(p.innerText||p.textContent);
-            if(t) return t.slice(0,100);
-          }
-          return '(metin yok)';
-        });
-      dbg('SİSTEM İÇİ İLGİ TESTİ: "İlgiler" başlığı ve yanındaki üç nokta birlikte bulunamadı. Görünen overflow çevreleri=' + aday.join(' || '));
-      return;
-    }
-    dbg('İLGİ BAŞLIĞI BULUNDU: ' + (basliklar[0]?.textContent || '').trim() + '\nÜÇ NOKTA: ' + hedef.outerHTML.slice(0,350));
-    clk(hedef);
-    await sleep(600);
-    const exactItem = label => [...document.querySelectorAll('body *')].filter(el =>
-      !root.contains(el) && isVisible(el) && el.children.length <= 3 && norm(el.textContent) === norm(label)
-    ).sort((a,b)=>a.textContent.length-b.textContent.length)[0] || null;
-    let sistem = exactItem('Sistem İçi İlgi');
-    if (!sistem) {
-      const ilgi = exactItem('İlgi');
-      if (ilgi) {
-        dbg('Menüde doğrudan "Sistem İçi İlgi" yok; "İlgi" alt menüsü deneniyor.');
-        clk(ilgi);
-        await sleep(500);
-        sistem = exactItem('Sistem İçi İlgi');
-      }
     }
     if (!sistem) {
-      const menuText = [...document.querySelectorAll('[role="menu"],[role="menuitem"],.dx-menu,.dx-context-menu,.dx-overlay-content,.dropdown-menu')]
-        .filter(isVisible).map(el => norm(el.innerText || el.textContent).slice(0,350)).filter(Boolean).slice(0,8);
-      dbg('ÜÇ NOKTA MENÜSÜ AÇILDI; "Sistem İçi İlgi" seçeneği bulunamadı. Menü içerikleri=' + menuText.join(' || '));
+      const afterMenus = [...document.querySelectorAll('.dx-overlay-wrapper,.dx-context-menu,.dx-dropdownmenu-popup,.dx-menu,[role="menu"]')]
+        .filter(el => !root.contains(el) && isVisible(el))
+        .map(el => norm(el.innerText || el.textContent).slice(0,350)).filter(Boolean).slice(0,8);
+      dbg('"Sistem İçi İlgi" henüz görünür değil. Menü içerikleri=' + JSON.stringify(afterMenus));
       return;
     }
-    const item = sistem.closest('[role="menuitem"],.dx-menu-item,.dx-list-item,.dropdown-item') || sistem;
-    dbg('"Sistem İçi İlgi" menü seçeneği bulundu; tıklanıyor.');
-    clk(item);
-    await sleep(900);
-    // Sistem İçi İlgi ekranını Angular bileşeninden yakala; role=dialog şartı arama.
+    const action = sistem.closest('.dx-menu-item,[role="menuitem"],.dx-item,li,.dropdown-item') || sistem;
+    dbg('"Sistem İçi İlgi" görünür bulundu. Tıklanacak öğe=' + action.outerHTML.slice(0,700));
+    nativeClick(action);
+    await sleep(1200);
     const comp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el));
     const scope = comp || document;
     const fields = [...scope.querySelectorAll('dx-number-box,dx-text-box,dx-date-box,dx-select-box')].filter(isVisible).map(w => {
       const label = w.querySelector('.dx-texteditor-label span,[data-mark]')?.textContent?.trim() || '';
-      const input = w.querySelector('input.dx-texteditor-input,input:not([type=hidden])');
-      return {type:w.tagName.toLowerCase(),label,placeholder:input?.placeholder||'',value:input?.value||'',hiddenValue:w.querySelector('input[type=hidden]')?.value||''};
+      const input = w.querySelector('input.dx-texteditor-input,input:not([type="hidden"])');
+      return {type:w.tagName.toLowerCase(),label,placeholder:input?.placeholder||'',value:input?.value||'',hiddenValue:w.querySelector('input[type="hidden"]')?.value||''};
     });
-    const buttons = [...scope.querySelectorAll('button')].filter(isVisible).map(x => (x.innerText||x.textContent||'').replace(/\\s+/g,' ').trim()).filter(Boolean);
+    const buttons = [...scope.querySelectorAll('button')].filter(isVisible).map(x => (x.innerText||x.textContent||'').replace(/\s+/g,' ').trim()).filter(Boolean);
     const gridHeaders = [...scope.querySelectorAll('#gridContainer .dx-header-row .dx-datagrid-text-content')].map(x=>x.textContent.trim()).filter(Boolean);
-    const dialogs = [...document.querySelectorAll('[role="dialog"],[aria-modal="true"],.dx-overlay-content,.modal,.modal-dialog')]
-      .filter(el => !root.contains(el) && isVisible(el))
-      .map(el => (el.innerText || el.textContent || '').replace(/\\s+/g,' ').trim()).filter(Boolean).sort((x,y)=>x.length-y.length).slice(0,5);
-    dbg('SİSTEM İÇİ İLGİ EKRANI ' + (comp ? 'ebys-evrak-arama bileşeni bulundu.' : 'bileşen etiketi bulunamadı.') +
-      '\\nAlanlar=' + JSON.stringify(fields) + '\\nButonlar=' + JSON.stringify(buttons) +
-      '\\nGrid sütunları=' + JSON.stringify(gridHeaders) + '\\nDialog metinleri=' + (dialogs.join(' || ') || 'yok'));
+    dbg('TIKLAMA SONRASI: ' + (comp ? 'ebys-evrak-arama bileşeni açıldı.' : 'arama bileşeni açılmadı.') +
+      '\nAlanlar=' + JSON.stringify(fields) + '\nButonlar=' + JSON.stringify(buttons) +
+      '\nGrid sütunları=' + JSON.stringify(gridHeaders));
   }
   $('x-ekbtn').onclick = addEk;
   $('x-ilgi-test').onclick = testSistemIciIlgi;
