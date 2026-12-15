@@ -74,28 +74,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else {
           apiAttempt = 'DevExtreme instance erişilemedi; takvim tıklaması kullanılacak';
         }
-        // API değeri ekrana işlemediyse, DevExtreme'in kendi takvim hücresini
-        // tıklayarak Angular/DevExtreme olay zincirini doğal yoldan çalıştır.
+        // DevExtreme popup'ı dx-date-box host'unun içine değil, çoğu sürümde
+        // document.body altına taşır. Bu yüzden takvimi host içinde aramak hatalıdır.
         if (input.value !== targetTR) {
+          const popupCalendar = () => [...document.querySelectorAll('.dx-calendar')]
+            .filter(cal => {
+              const r = cal.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && getComputedStyle(cal).visibility !== 'hidden';
+            })
+            .sort((a,b) => {
+              const ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+              return (rb.width*rb.height)-(ra.width*ra.height);
+            })[0] || null;
           const openButton = host.querySelector('.dx-dropdowneditor-button');
           if (openButton) openButton.click();
           else input.click();
-          await new Promise(resolve => setTimeout(resolve, 250));
-          const calendar = host.querySelector('.dx-calendar');
+          await new Promise(resolve => setTimeout(resolve, 300));
+          let calendar = popupCalendar();
           if (!calendar) return {
-            dateSet:false,message:'Tarih kutusu açıldı ancak DevExtreme takvimi bulunamadı.',
-            target:wanted,visible:input.value,apiAttempt,hostHtml:host.outerHTML.slice(0,1800),frameUrl:location.href
+            dateSet:false,message:'Tarih kutusu açıldı ancak sayfa üzerindeki görünür DevExtreme takvimi bulunamadı.',
+            target:wanted,visible:input.value,apiAttempt,
+            calendars:[...document.querySelectorAll('.dx-calendar')].map(x=>({className:x.className,html:x.outerHTML.slice(0,300)})),
+            frameUrl:location.href
           };
           const monthNames = ['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
           const readShownMonth = () => {
             const caption = calendar.querySelector('.dx-calendar-caption-button .dx-button-text');
-            const bits = String(caption && caption.textContent || '').trim().toLocaleLowerCase('tr-TR').split(/\s+/);
+            const bits = String(caption && caption.textContent || '').trim().toLocaleLowerCase('tr-TR').split(/\\s+/);
             const mi = monthNames.indexOf(bits[0]);
             const yr = Number(bits[1]);
             return mi >= 0 && Number.isFinite(yr) ? {year:yr,month:mi,caption:bits.join(' ')} : null;
           };
           const targetMonthIndex = parts[0]*12 + parts[1]-1;
-          for (let step=0; step<24; step++) {
+          let navigationSteps = 0;
+          for (let step=0; step<36; step++) {
+            calendar = popupCalendar() || calendar;
             const shown = readShownMonth();
             if (!shown) break;
             const delta = targetMonthIndex - (shown.year*12 + shown.month);
@@ -104,18 +117,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const nav = calendar.querySelector(selector);
             if (!nav) break;
             nav.click();
-            await new Promise(resolve => setTimeout(resolve, 130));
+            navigationSteps++;
+            await new Promise(resolve => setTimeout(resolve, 180));
           }
+          calendar = popupCalendar() || calendar;
           const cellValue = parts[0]+'/'+pad(parts[1])+'/'+pad(parts[2]);
-          const cell = calendar.querySelector('td.dx-calendar-cell[data-value="'+cellValue+'"]');
+          // Aynı takvimde üç aylık görünüm olabilir; yalnız hedef data-value eşleşmesini seç.
+          const cell = [...calendar.querySelectorAll('td.dx-calendar-cell[data-value]')]
+            .find(el => el.getAttribute('data-value') === cellValue);
           if (!cell) return {
-            dateSet:false,message:'Takvimde hedef gün bulunamadı.',
-            target:wanted,visible:input.value,shownMonth:readShownMonth(),apiAttempt,
-            calendarCells:[...calendar.querySelectorAll('td.dx-calendar-cell')].slice(0,8).map(x=>x.getAttribute('data-value')),
+            dateSet:false,message:'Takvim açıldı fakat hedef gün görünür takvim hücrelerinde bulunamadı.',
+            target:wanted,visible:input.value,shownMonth:readShownMonth(),navigationSteps,apiAttempt,
+            calendarDates:[...calendar.querySelectorAll('td.dx-calendar-cell[data-value]')].map(x=>x.getAttribute('data-value')).slice(0,70),
             frameUrl:location.href
           };
-          cell.click();
-          await new Promise(resolve => setTimeout(resolve, 450));
+          // DevExtreme hücre olay dinleyicisi click olayını hücre üzerinde yakalar.
+          cell.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
+          await new Promise(resolve => setTimeout(resolve, 550));
         }
         const actual = input.value;
         let instanceValue = '';
