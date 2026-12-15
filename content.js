@@ -1276,6 +1276,22 @@
     const exact = (scope, label) => [...scope.querySelectorAll('body *')].filter(el =>
       !root.contains(el) && isVisible(el) && el.children.length <= 4 && norm(el.textContent) === norm(label)
     ).sort((x,y) => x.textContent.length-y.textContent.length)[0] || null;
+    // Önce Ekler akışındakiyle aynı şekilde ana akordiyonu aç.
+    const sectionHeader = [...document.querySelectorAll('body *')].filter(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
+      norm(el.textContent) === norm('Ekler ve İlgiler')
+    ).sort((x,y)=>x.textContent.length-y.textContent.length)[0];
+    const hasIlgilerPanel = [...document.querySelectorAll('body *')].some(el =>
+      !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
+      /^ilgiler(?:\s*\(\d+\))?$/.test(norm(el.textContent))
+    );
+    if (!hasIlgilerPanel && sectionHeader) {
+      dbg('"Ekler ve İlgiler" kapalı görünüyor; başlık açılıyor...');
+      clk(sectionHeader);
+      await sleep(1000);
+    } else {
+      dbg('"Ekler ve İlgiler" bölümü zaten açık.');
+    }
     const basliklar = [...document.querySelectorAll('body *')].filter(el =>
       !root.contains(el) && isVisible(el) && el.children.length <= 3 &&
       /^ilgiler(?:\s*\(\d+\))?$/.test(norm(el.textContent))
