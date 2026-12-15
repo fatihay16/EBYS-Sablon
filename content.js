@@ -1278,7 +1278,7 @@
     ).sort((x,y) => x.textContent.length-y.textContent.length)[0] || null;
     // addEk() fonksiyonunda çalışan akordiyon açma yönteminin aynısı.
     const h = findText(/^Ekler\s*ve\s*İlgiler$/i);
-    const eklerLeaf = findText(/^Ekler\s*\(\\d+\)$/);
+    const eklerLeaf = findText(/^Ekler\s*\(\d+\)$/);
     if (!eklerLeaf) {
       if (h) {
         dbg('"Ekler ve İlgiler" başlığı bulundu; addEk() ile aynı şekilde tıklanıyor...');
@@ -1294,7 +1294,7 @@
     } else {
       dbg('"Ekler ve İlgiler" bölümü zaten açık (Ekler sayacı bulundu).');
     }
-    const openedLeaf = findText(/^Ekler\s*\(\\d+\)$/);
+    const openedLeaf = findText(/^Ekler\s*\(\d+\)$/);
     if (!openedLeaf) {
       dbg('addEk() ile tıklama yapıldı fakat Ekler sayacı görünmedi. Üst başlık ve panel durumu=' +
         (h ? h.outerHTML.slice(0,500) : 'başlık yok'));
