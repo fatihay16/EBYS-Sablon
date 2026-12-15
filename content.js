@@ -1347,10 +1347,14 @@
       dbg('"Sistem İçi İlgi" henüz görünür değil. Menü içerikleri=' + JSON.stringify(afterMenus));
       return;
     }
-    const action = sistem.closest('.dx-menu-item,[role="menuitem"],.dx-item,li,.dropdown-item') || sistem;
-    dbg('"Sistem İçi İlgi" görünür bulundu. Tıklanacak öğe=' + action.outerHTML.slice(0,700));
-    nativeClick(action);
-    await sleep(1200);
+    // Menü satırına değil, satırın içindeki gerçek DevExtreme düğmesine bas.
+    const action = sistem.matches('[role="button"],button') ? sistem :
+      (sistem.querySelector('[role="button"],button,.dx-button') ||
+       sistem.closest('[role="button"],button') || sistem);
+    dbg('"Sistem İçi İlgi" bulundu. Gerçek tıklama hedefi=' + action.outerHTML.slice(0,700));
+    action.scrollIntoView({ block: 'center', inline: 'center' });
+    clk(action);
+    await sleep(1600);
     const comp = [...document.querySelectorAll('ebys-evrak-arama')].find(el => !root.contains(el) && isVisible(el));
     const scope = comp || document;
     const fields = [...scope.querySelectorAll('dx-number-box,dx-text-box,dx-date-box,dx-select-box')].filter(isVisible).map(w => {
