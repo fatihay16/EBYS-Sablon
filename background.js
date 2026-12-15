@@ -97,27 +97,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             calendars:[...document.querySelectorAll('.dx-calendar')].map(x=>({className:x.className,html:x.outerHTML.slice(0,300)})),
             frameUrl:location.href
           };
-          const monthNames = ['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
-          const readShownMonth = () => {
-            const caption = calendar.querySelector('.dx-calendar-caption-button .dx-button-text');
-            const bits = String(caption && caption.textContent || '').trim().toLocaleLowerCase('tr-TR').split(/\\s+/);
-            const mi = monthNames.indexOf(bits[0]);
-            const yr = Number(bits[1]);
-            return mi >= 0 && Number.isFinite(yr) ? {year:yr,month:mi,caption:bits.join(' ')} : null;
+          // Başlık metni EBYS'nin bazı DevExtreme sürümlerinde takvim içinde
+          // okunamıyor. Başlangıç ayını tarih kutusunun mevcut görünen değerinden al.
+          // Önceki/Ay butonları popup içinde; her tıklamadan sonra DOM'u yeniden oku.
+          const visibleParts = String(input.value || '').match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/);
+          const hiddenDate = calendar.querySelector('input[type="hidden"]')?.value || '';
+          const hiddenParts = hiddenDate.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+          const currentYear = visibleParts ? Number(visibleParts[3]) : hiddenParts ? Number(hiddenParts[1]) : NaN;
+          const currentMonth = visibleParts ? Number(visibleParts[2]) : hiddenParts ? Number(hiddenParts[2]) : NaN;
+          if (!Number.isFinite(currentYear) || !Number.isFinite(currentMonth)) return {
+            dateSet:false,message:'Takvimde mevcut ay bilgisi okunamadı.',
+            target:wanted,visible:input.value,calendarHidden:hiddenDate,apiAttempt,frameUrl:location.href
           };
-          const targetMonthIndex = parts[0]*12 + parts[1]-1;
-          let navigationSteps = 0;
-          for (let step=0; step<36; step++) {
+          const monthDelta = (parts[0]*12 + parts[1]-1) - (currentYear*12 + currentMonth-1);
+          const selector = monthDelta < 0 ? '.dx-calendar-navigator-previous-month' : '.dx-calendar-navigator-next-month';
+          for (let step=0; step<Math.min(Math.abs(monthDelta),36); step++) {
             calendar = popupCalendar() || calendar;
-            const shown = readShownMonth();
-            if (!shown) break;
-            const delta = targetMonthIndex - (shown.year*12 + shown.month);
-            if (delta === 0) break;
-            const selector = delta < 0 ? '.dx-calendar-navigator-previous-month' : '.dx-calendar-navigator-next-month';
-            const nav = calendar.querySelector(selector);
-            if (!nav) break;
-            nav.click();
-            navigationSteps++;
+            const navButton = calendar.querySelector(selector) ||
+              [...document.querySelectorAll(selector)].find(el => {
+                const r=el.getBoundingClientRect();
+                return r.width>0 && r.height>0;
+              });
+            if (!navButton) return {
+              dateSet:false,message:'Takvimde ay değiştirme düğmesi bulunamadı.',
+              target:wanted,visible:input.value,monthDelta,navigationSteps:step,
+              calendarHtml:calendar.outerHTML.slice(0,1200),frameUrl:location.href
+            };
+            navButton.click();
             await new Promise(resolve => setTimeout(resolve, 180));
           }
           calendar = popupCalendar() || calendar;
