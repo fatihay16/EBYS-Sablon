@@ -1406,58 +1406,17 @@
       return;
     }
 
-    // Tarih alanı takvim seçicili olduğundan takvimi açıp gerçek gün hücresini seç.
-    clk(dateInput);
-    await sleep(350);
-    const calendarRoot = () => [...document.querySelectorAll('.dx-calendar, .dx-datebox-wrapper, .dx-overlay-content')]
-      .filter(el => !root.contains(el) && isVisible(el))
-      .find(el => el.querySelector('.dx-calendar-cell'));
-    let calendar = calendarRoot();
-    if (!calendar) {
-      dbg('Evrak Tarihi Başlangıç takvimi açılamadı; arama yapılmadı. Alan=' + dateInput.outerHTML);
-      return;
-    }
-    const monthNames = ['ocak','şubat','mart','nisan','mayıs','haziran','temmuz','ağustos','eylül','ekim','kasım','aralık'];
-    const targetMonthLabel = monthNames[targetDate.getMonth()];
-    const headerText = () => norm(calendar?.querySelector('.dx-calendar-caption-button, .dx-calendar-navigator .dx-button-text, .dx-calendar-navigator')?.textContent || '');
-    const readShownMonth = () => {
-      const h = headerText();
-      const monthIndex = monthNames.findIndex(name => h.includes(name));
-      const yearMatch = h.match(/20\\d{2}/);
-      return monthIndex >= 0 && yearMatch ? {year:Number(yearMatch[0]), month:monthIndex} : null;
-    };
-    let navCount = 0;
-    while (navCount < 15) {
-      const shown = readShownMonth();
-      if (shown && shown.year === targetDate.getFullYear() && shown.month === targetDate.getMonth()) break;
-      const goForward = shown ? (targetDate.getFullYear() > shown.year ||
-        targetDate.getFullYear() === shown.year && targetDate.getMonth() > shown.month) : false;
-      const selector = goForward
-        ? '.dx-calendar-navigator-next-view, .dx-calendar-navigator-next-month, .dx-calendar-navigator .dx-button:last-child'
-        : '.dx-calendar-navigator-previous-view, .dx-calendar-navigator-previous-month, .dx-calendar-navigator .dx-button:first-child';
-      const navButton = calendar.querySelector(selector);
-      if (!navButton) break;
-      clk(navButton);
-      await sleep(120);
-      calendar = calendarRoot() || calendar;
-      navCount++;
-    }
-    const dayText = String(targetDate.getDate());
-    const dayCell = [...calendar.querySelectorAll('.dx-calendar-cell:not(.dx-calendar-other-month)')].find(cell => {
-      const label = norm(cell.getAttribute('aria-label') || '');
-      const dataValue = String(cell.getAttribute('data-value') || '');
-      return (cell.textContent || '').trim() === dayText &&
-        ((!label && !dataValue) ||
-         label.includes(dayText) && (label.includes(targetMonthLabel) || label.includes(String(targetDate.getFullYear()))) ||
-         dataValue.includes(targetISO) || dataValue.includes(targetTR));
-    });
-    if (!dayCell) {
-      dbg('Takvimde hedef gün bulunamadı. Hedef=' + targetTR + ', başlık=' + headerText() +
-        ', takvim=' + calendar.outerHTML.slice(0,1200));
-      return;
-    }
-    clk(dayCell);
-    await sleep(400);
+    // EBYS date-box alanı dd.MM.yyyy biçiminde metin kabul ediyor.
+    // Takvimi açmaya çalışmak yerine DevExtreme'in dinlediği input/change olaylarıyla
+    // tarih değerini kendi özel biçiminde alana yaz.
+    dateInput.focus();
+    setNative(dateInput, targetTR);
+    dateInput.dispatchEvent(new KeyboardEvent('keyup', {
+      bubbles:true, cancelable:true, key:'5', code:'Digit5'
+    }));
+    dateInput.dispatchEvent(new Event('change', {bubbles:true}));
+    dateInput.blur();
+    await sleep(500);
     const actualStartDate = String(dateInput.value || '').trim();
     dbg('Evrak Tarihi Başlangıç ayarlandı. Hedef=' + targetTR + ' | kutuda görünen=' + actualStartDate);
     if (actualStartDate !== targetTR && actualStartDate !== targetISO) {
