@@ -1197,11 +1197,12 @@
     o.el.scrollIntoView({ block: 'nearest' });
     return !!(await clickOpt(o, code));
   }
-  function showSel(kind) {
+  function showSel(kind, isTakip = false) {
     const id = kind === 'dosya' ? 'x-dsel' : 'x-rsel';
     const importId = kind === 'dosya' ? 'x-is-dsel' : 'x-is-rsel';
-    const label = get('sel_' + kind, '') ? 'Kayıtlı: ' + get('sel_' + kind, '') : '';
-    if ($(id)) $(id).textContent = label;
+    const key = isTakip && kind === 'rota' ? 'is_sel_rota' : 'sel_' + kind;
+    const label = get(key, '') ? 'Kayıtlı: ' + get(key, '') : '';
+    if ($(id) && !isTakip) $(id).textContent = label;
     if ($(importId)) $(importId).textContent = label;
   }
   showSel('dosya'); showSel('rota');
@@ -1925,10 +1926,11 @@
     $('x-is-onizleme').style.display = 'none';
     $('x-is-aktar').style.display = 'none';
     $('x-is-dq').value = get('dq', '');
-    $('x-is-rq').value = get('rq', '');
+    // İş Takip rotası bağımsız saklanır; ilk kullanımda eski ortak rotayı başlangıç değeri olarak al.
+    $('x-is-rq').value = get('is_rq', get('rq', ''));
     $('x-is-dl').style.display = 'none';
     $('x-is-rl').style.display = 'none';
-    showSel('dosya'); showSel('rota');
+    showSel('dosya'); showSel('rota', true);
     $('x-is-durum').textContent = '';
   }
   function isTakipKoduOku(kod) {
@@ -1949,7 +1951,7 @@
   }
   $('x-import-back').onclick = showHome;
   $('x-is-dq').oninput = () => set('dq', $('x-is-dq').value);
-  $('x-is-rq').oninput = () => set('rq', $('x-is-rq').value);
+  $('x-is-rq').oninput = () => set('is_rq', $('x-is-rq').value);
   $('x-is-dsec').onclick = async () => {
     const q = $('x-is-dq').value.trim();
     if (!q || !(await pick('dosya', q))) { $('x-is-durum').textContent = 'Standart Dosya Planı seçilemedi. Kod veya adı kontrol edin.'; return; }
@@ -1959,7 +1961,7 @@
   $('x-is-rsec').onclick = async () => {
     const q = $('x-is-rq').value.trim();
     if (!q || !(await pick('rota', q))) { $('x-is-durum').textContent = 'Rota seçilemedi. EBYS rota adını kontrol edin.'; return; }
-    set('rq', q); set('sel_rota', q); showSel('rota');
+    set('is_rq', q); set('is_sel_rota', q); showSel('rota', true);
     $('x-is-durum').textContent = 'Rota seçildi.';
   };
   $('x-is-dlist').onclick = () => listInto('dosya', $('x-is-dq').value.trim(), $('x-is-dl'));
@@ -2028,7 +2030,7 @@
       set('dq', dosyaQ); set('sel_dosya', dosyaQ); showSel('dosya');
       $('x-is-durum').textContent = 'Rota seçiliyor...';
       if (!(await pick('rota', rotaQ))) throw new Error('Rota EBYS ekranında seçilemedi.');
-      set('rq', rotaQ); set('sel_rota', rotaQ); showSel('rota');
+      set('is_rq', rotaQ); set('is_sel_rota', rotaQ); showSel('rota', true);
       commitVal(konu, d.subject);
       $('x-ek').value = d.attachment || '1 adet dosya';
       const ekOk = await addEk(true);
