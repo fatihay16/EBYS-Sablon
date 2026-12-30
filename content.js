@@ -661,9 +661,10 @@
   $('x-n').oninput = resetFromN; resetFromN();
 
   $('ebysx-btn').onclick = () => { const p = $('ebysx-panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
-  // panele tıklayınca editördeki imleç kaybolmasın
-  root.querySelector('#ebysx-panel').addEventListener('mousedown', e => {
-    if (!/INPUT|TEXTAREA/.test(e.target.tagName) && !(e.target.closest && e.target.closest('#x-is-durum,#x-dbg,.ebysx-sel'))) e.preventDefault();
+  // Panel içindeki tıklamalar EBYS sayfasının olay dinleyicilerine taşınmasın.
+  // preventDefault kullanılmaz: inputların doğal odaklanması ve imleç konumu korunur.
+  ['pointerdown','mousedown','pointerup','mouseup','touchstart','click'].forEach(type => {
+    root.addEventListener(type, e => e.stopPropagation(), true);
   });
 
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
