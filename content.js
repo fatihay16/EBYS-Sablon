@@ -661,11 +661,8 @@
   $('x-n').oninput = resetFromN; resetFromN();
 
   $('ebysx-btn').onclick = () => { const p = $('ebysx-panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
-  // Panel içindeki tıklamalar EBYS sayfasının olay dinleyicilerine taşınmasın.
-  // preventDefault kullanılmaz: inputların doğal odaklanması ve imleç konumu korunur.
-  ['pointerdown','mousedown','pointerup','mouseup','touchstart','click'].forEach(type => {
-    root.addEventListener(type, e => e.stopPropagation(), true);
-  });
+  // Panel içindeki kontrollerin kendi tıklama olayları normal çalışsın.
+  // EBYS sayfasına olay taşınmasını aşağıdaki mevcut bubble dinleyicisi engeller.
 
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   function harfler() {
