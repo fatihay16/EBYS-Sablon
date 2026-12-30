@@ -2190,9 +2190,11 @@
   async function fillEvrak(adaOverride, parOverride) {
     // İş-Takip aktarımında açıkça verilen en küçük ada/parsel; şablonlarda eski seçim mantığı.
     const ada = adaOverride !== undefined ? String(adaOverride || '0') : (enKucukDeger($('x-ada').value) || '0');
-    const par = parOverride !== undefined ? String(parOverride || '') : (CUR === 'tevhitifraz' || CUR === 'kyasinirtehvit')
-      ? (enKucukParsel() || '')
-      : enKucukDeger($('x-par').value));
+    const par = parOverride !== undefined
+  ? String(parOverride || '')
+  : (CUR === 'tevhitifraz' || CUR === 'kyasinirtehvit')
+    ? (enKucukParsel() || '')
+    : enKucukDeger($('x-par').value);
     if (!par) { dbg('EVRAK: parsel boş; Evrak-Ada/Parsel doldurulmadı'); return false; }
     if (!(await ensureEvrakTag())) return false;
     let a = null, p = null;
