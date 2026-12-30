@@ -748,9 +748,7 @@
       const liste = joinVe(parselListesi());
       const apT = (A ? `${A} ada ` : '') + `${liste} nolu parseller`;
       const ifrazT = `${adaOn}"a" parsel ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi`;
-      const isT = son => (cinsVar
-        ? `tevhit edilerek ${adaOn}"a" parsel oluşturulması, tevhit sonucu oluşan ${adaOn}"a" parsel cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından ${ifrazT}`
-        : `tevhit edilerek ${adaOn}"a" parsel oluşturulması, ${ifrazT}`) + son;
+      const isT = son => `tevhit edilerek ${adaOn}"a" parsel oluşturulması, tevhit sonucu oluşan ${adaOn}"a" parsel${cinsVar ? ` cinsinin "${cins}" olarak değiştirilmesi, cins değişikliğinin ardından` : ''} ifraz edilerek ${adaOn}${harfler()} parseller olmak üzere ${n} parçaya ifraz edilmesi${son}`;
       const t1 = `İlgi sayılı dilekçe ile İlçemiz ${M} Mahallesi ${apT}in 3194 sayılı İmar Kanunu’nun 15 ve 16. Maddeleri ile ${plan} plan hükümleri gereği ${isT('')} talep edilmektedir.`;
       const t2 = `İlçenin ${M} Mahallesi ${apT} ${alan} kalmakta olup, 3194 sayılı İmar Kanunu’nun 15 ve 16. maddeleri ile ${plan} plan hükümlerine göre ${isT('nde')} sakınca bulunmamaktadır.`;
       const t3 = `Konunun Encümence görüşülerek karar alınmasını ve müsaadelerinizi arz ederim`;
