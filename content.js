@@ -1522,7 +1522,7 @@
       return;
     }
     // Kayıt tarihini aktarım penceresi kapanmadan, bulunan aynı satırdan al ve sakla.
-    const kayitTarihiHucre = matchRow.querySelector('td[aria-colindex="8"]');
+    const kayitTarihiHucre = matchRow.querySelector('td[aria-colindex="7"]');
     const kayitTarihi = String(kayitTarihiHucre?.textContent || '').trim();
     window.__ebysxLastIlgiKayitTarihi = kayitTarihi;
     window.__ebysxLastIlgiEvrakNo = wantedNo;
