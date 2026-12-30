@@ -1517,8 +1517,10 @@
         '\nTablo satır sayısı=' + lastRows.length + '\nEvrak No alanı=' + actualNo);
       return;
     }
-    // Kayıt tarihini aktarım penceresi kapanmadan, bulunan aynı satırdan al ve sakla.
-    const kayitTarihiHucre = matchRow.querySelector('td[aria-colindex="7"]');
+    // Grid sütunları: Evrak No=3, Sayı=4, Evrak Tarihi=5, Konu=6,
+    // Geldiği Yer=7, Kayıt Tarihi=8. Kayıt tarihini aktarım penceresi
+    // kapanmadan aynı satırın 8. sütunundan al.
+    const kayitTarihiHucre = matchRow.querySelector('td[aria-colindex="8"]');
     const kayitTarihi = String(kayitTarihiHucre?.textContent || '').trim();
     window.__ebysxLastIlgiKayitTarihi = kayitTarihi;
     window.__ebysxLastIlgiEvrakNo = wantedNo;
@@ -1531,7 +1533,7 @@
     const sayiHucre = evrakNoHucre?.nextElementSibling || null;
     const sayiDegeri = String(sayiHucre?.textContent || '').replace(/\s+/g, ' ').trim();
     window.__ebysxLastIlgiSayiliYazi = !!sayiDegeri;
-    dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (8. sütun)=' +
+    dbg('Evrak No ' + wantedNo + ' satırı bulundu. Kayıt Tarihi (aria-colindex=8)=' +
       (kayitTarihi || 'hücre boş veya bulunamadı') + ' | sağındaki Sayı hücresi=' +
       (sayiDegeri || '(boş veya bulunamadı)') + ' | sayılı yazı=' + !!sayiDegeri +
       '. Tarih ve yazı türü saklandı.');
